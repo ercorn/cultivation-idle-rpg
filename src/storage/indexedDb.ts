@@ -1,0 +1,134 @@
+import { validateGameState } from '../sim/invariants';
+import { migrateState } from '../sim/migrate';
+import { createInitialState, type GameState } from '../sim/state';
+
+const DB_NAME = 'cultivation_idle_db';
+const DB_VERSION = 1;
+const STORE_NAME = 'saves';
+
+export const PRIMARY_SAVE_KEY = 'cultivation_save_primary';
+export const STAGING_SAVE_KEY = 'cultivation_save_staging';
+export const BACKUP_SAVE_KEY = 'cultivation_save_backup';
+
+function openSaveDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(STORE_NAME)) {
+        db.createObjectStore(STORE_NAME);
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error ?? new Error('Failed to open IndexedDB'));
+  });
+}
+
+function getKey(db: IDBDatabase, key: string): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, 'readonly');
+    const req = tx.objectStore(STORE_NAME).get(key);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error ?? new Error(`Failed reading key ${key}`));
+  });
+}
+
+function putKey(db: IDBDatabase, key: string, value: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, 'readwrite');
+    tx.objectStore(STORE_NAME).put(value, key);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error ?? new Error(`Failed writing key ${key}`));
+  });
+}
+
+function tryParseAndMigrate(raw: unknown): GameState | null {
+  if (typeof raw !== 'string') return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return migrateState(parsed);
+  } catch {
+    return null;
+  }
+}
+
+export async function saveStateTransactional(state: GameState): Promise<void> {
+  validateGameState(state);
+  const serialized = JSON.stringify(state);
+  const db = await openSaveDb();
+
+  try {
+    // 1. Write to staging and verify round-trip before touching primary/backup
+    await putKey(db, STAGING_SAVE_KEY, serialized);
+    const stagedRaw = await getKey(db, STAGING_SAVE_KEY);
+    const verified = tryParseAndMigrate(stagedRaw);
+    if (!verified) {
+      throw new Error('Staging save verification failed');
+    }
+
+    // 2. Rotate valid existing primary to backup, then promote staging to primary
+    const existingPrimary = await getKey(db, PRIMARY_SAVE_KEY);
+    const existingValid = tryParseAndMigrate(existingPrimary);
+
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      if (existingValid && typeof existingPrimary === 'string') {
+        store.put(existingPrimary, BACKUP_SAVE_KEY);
+      }
+      store.put(serialized, PRIMARY_SAVE_KEY);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error('Transactional save promotion failed'));
+    });
+  } finally {
+    db.close();
+  }
+}
+
+export async function loadStateTransactional(): Promise<GameState> {
+  if (typeof indexedDB === 'undefined') {
+    return createInitialState();
+  }
+
+  const db = await openSaveDb();
+  try {
+    const primaryRaw = await getKey(db, PRIMARY_SAVE_KEY);
+    const primary = tryParseAndMigrate(primaryRaw);
+    if (primary) {
+      return primary;
+    }
+
+    const backupRaw = await getKey(db, BACKUP_SAVE_KEY);
+    const backup = tryParseAndMigrate(backupRaw);
+    if (backup) {
+      return backup;
+    }
+
+    return createInitialState();
+  } finally {
+    db.close();
+  }
+}
+
+export async function writeRawSaveKeyForTest(key: string, value: string): Promise<void> {
+  const db = await openSaveDb();
+  try {
+    await putKey(db, key, value);
+  } finally {
+    db.close();
+  }
+}
+
+export async function clearSaveDbForTest(): Promise<void> {
+  const db = await openSaveDb();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      tx.objectStore(STORE_NAME).clear();
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error('Failed clearing save store'));
+    });
+  } finally {
+    db.close();
+  }
+}
