@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createInitialState } from '../../src/sim/state';
+import { createInitialState, type GameState } from '../../src/sim/state';
 import { validateGameState } from '../../src/sim/invariants';
 import {
   DAYS_PER_YEAR,
@@ -107,5 +107,41 @@ describe('Idle tick engine & offline catch-up', () => {
     const s = createInitialState(1);
     expect(tick(s, 0)).toBe(s);
     expect(tick(s, -5)).toBe(s);
+  });
+
+  it('matches 1s sequential ticks, 1000s single tick, and catchUpOffline across wound recovery and material exhaustion', () => {
+    const base = createInitialState(555);
+    const wounded = {
+      ...base,
+      cultivator: { ...base.cultivator, foundationWoundedTicks: 105 },
+    };
+
+    let seqWounded = wounded;
+    for (let i = 0; i < 1000; i++) {
+      seqWounded = tick(seqWounded, 1);
+    }
+    const singleWounded = tick(wounded, 1000);
+    const offlineWounded = catchUpOffline(wounded, 1000).state;
+
+    expect(singleWounded.cultivator.qi).toBeCloseTo(seqWounded.cultivator.qi, 10);
+    expect(offlineWounded.cultivator.qi).toBeCloseTo(seqWounded.cultivator.qi, 10);
+    expect(offlineWounded.cultivator.foundationWoundedTicks).toBe(0);
+
+    // Exhaust alchemy ingredients mid-window (1 pill = 10s, then 40s left to meditate)
+    const alch = {
+      ...base,
+      idle: { activity: 'alchemy' as const, targetId: 'brew_healing_pill', progressSeconds: 0 },
+    };
+    let seqAlch: GameState = alch;
+    for (let i = 0; i < 50; i++) {
+      seqAlch = tick(seqAlch, 1);
+    }
+    const singleAlch = tick(alch, 50);
+    const offlineAlch = catchUpOffline(alch, 50).state;
+
+    expect(singleAlch.inventory.items.healing_pill).toBe(seqAlch.inventory.items.healing_pill);
+    expect(singleAlch.idle.activity).toBe('meditate');
+    expect(singleAlch.cultivator.qi).toBeCloseTo(seqAlch.cultivator.qi, 10);
+    expect(offlineAlch.cultivator.qi).toBeCloseTo(seqAlch.cultivator.qi, 10);
   });
 });

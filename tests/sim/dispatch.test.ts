@@ -131,4 +131,69 @@ describe('dispatch player actions', () => {
     expect(reborn.cultivator.ageYears).toBe(16);
     expect(() => validateGameState(reborn)).not.toThrow();
   });
+
+  it('rejects premature heaven/perfect foundation choice without silently downgrading to earth', () => {
+    const base = createInitialState(100);
+    const peakQi = {
+      ...base,
+      cultivator: {
+        ...base.cultivator,
+        realmIndex: 1,
+        subStage: REALMS[1]!.subStageCount - 1,
+        qi: 99999,
+        qiCap: 99999,
+        comprehensionCap: 500,
+        comprehension: 50,
+      },
+    };
+    const rejected = dispatch(peakQi, {
+      type: 'ATTEMPT_BREAKTHROUGH',
+      force: false,
+      foundationGrade: 'perfect',
+    });
+    expect(rejected.cultivator.realmIndex).toBe(1);
+    expect(rejected.cultivator.foundationGrade).toBe('none');
+    expect(rejected.log[rejected.log.length - 1]?.kind).toBe('warning');
+  });
+
+  it('blocks CONSUME_PILL during active combat and rejects foundation_pill consumption', () => {
+    let state = createInitialState(100);
+    state = {
+      ...state,
+      cultivator: { ...state.cultivator, hp: 40 },
+      inventory: {
+        ...state.inventory,
+        items: { ...state.inventory.items, healing_pill: 2, foundation_pill: 1 },
+      },
+    };
+
+    // foundation_pill cannot be consumed as a pill
+    const afterCatalyst = dispatch(state, { type: 'CONSUME_PILL', itemId: 'foundation_pill' });
+    expect(afterCatalyst.inventory.items.foundation_pill).toBe(1);
+
+    // start combat and verify CONSUME_PILL is blocked outside Combat Arena
+    state = dispatch(state, { type: 'START_EXPEDITION', realmId: 'whispering_mist_valley' });
+    const beastNode = state.expedition!.nodes.find((n) => n.type === 'BeastLair')!;
+    state = dispatch(state, { type: 'ADVANCE_NODE', nodeId: beastNode.id });
+    expect(state.expedition?.combat).not.toBeNull();
+
+    const blocked = dispatch(state, { type: 'CONSUME_PILL', itemId: 'healing_pill' });
+    expect(blocked.cultivator.hp).toBe(40);
+    expect(blocked.inventory.items.healing_pill).toBe(2);
+  });
+
+  it('normalizes stale targetId when switching activities', () => {
+    let state = createInitialState(100);
+    state = dispatch(state, {
+      type: 'SET_ACTIVITY',
+      activity: 'alchemy',
+      targetId: 'brew_foundation_pill',
+    });
+    state = dispatch(state, {
+      type: 'SET_ACTIVITY',
+      activity: 'temper_body',
+      targetId: 'brew_foundation_pill',
+    });
+    expect(state.idle.targetId).toBe('skin');
+  });
 });

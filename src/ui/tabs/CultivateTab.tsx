@@ -25,6 +25,13 @@ export function CultivateTab({ state, send }: CultivateTabProps) {
   const isFoundationStep = c.realmIndex === 1 && c.subStage >= realm.subStageCount - 1;
   const hasQi = c.qi >= c.qiCap;
   const hasComp = c.comprehension >= reqComp;
+  const pills = state.inventory.items.foundation_pill ?? 0;
+  const foundationRequirementsMet =
+    !isFoundationStep ||
+    selectedFoundation === 'flawed' ||
+    selectedFoundation === 'earth' ||
+    (selectedFoundation === 'heaven' && pills >= 1 && c.comprehension >= reqComp * 1.25) ||
+    (selectedFoundation === 'perfect' && pills >= 2 && c.comprehension >= reqComp * 1.6);
 
   return (
     <div className="grid gap-4 lg:grid-cols-2">
@@ -39,7 +46,7 @@ export function CultivateTab({ state, send }: CultivateTabProps) {
               <button
                 key={act.id}
                 type="button"
-                onClick={() => send({ type: 'SET_ACTIVITY', activity: act.id, targetId: state.idle.targetId })}
+                onClick={() => send({ type: 'SET_ACTIVITY', activity: act.id, targetId: null })}
                 className={`rounded border p-3 text-left transition ${
                   active
                     ? 'border-jade bg-jade/10 text-parchment'
@@ -107,7 +114,7 @@ export function CultivateTab({ state, send }: CultivateTabProps) {
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
-                disabled={!hasQi || !hasComp}
+                disabled={!hasQi || !hasComp || !foundationRequirementsMet}
                 onClick={() =>
                   send({
                     type: 'ATTEMPT_BREAKTHROUGH',
@@ -132,7 +139,9 @@ export function CultivateTab({ state, send }: CultivateTabProps) {
                   }
                   className="rounded border border-crimson bg-crimson/15 px-3 py-1.5 text-xs font-semibold text-crimson"
                 >
-                  Force Breakthrough (Qi Deviation Risk)
+                  {isFoundationStep
+                    ? 'Force Breakthrough (Qi Deviation & Flawed Foundation Risk)'
+                    : 'Force Breakthrough (Qi Deviation Risk)'}
                 </button>
               )}
             </div>

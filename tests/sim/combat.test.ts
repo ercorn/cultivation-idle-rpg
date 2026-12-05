@@ -123,4 +123,39 @@ describe('Secret Realm expeditions and turn-based combat', () => {
     expect(state.cultivator.ageYears).toBe(startAge + 5);
     expect(() => validateGameState(state)).not.toThrow();
   });
+
+  it('unlocks starlight_body_mantra from Crimson Gorge once crimson_flame_lotus is known', () => {
+    let state = createInitialState(88);
+    state = {
+      ...state,
+      cultivator: {
+        ...state.cultivator,
+        realmIndex: 3,
+        subStage: 3,
+        qi: 3000,
+        qiCap: 8000,
+        hp: 2000,
+        maxHp: 2000,
+        comprehensionCap: 700,
+        lifespanYears: 600,
+        foundationGrade: 'heaven',
+      },
+      samsara: {
+        ...state.samsara,
+        unlockedDiscoveries: ['crimson_flame_lotus'],
+      },
+    };
+    state = dispatch(state, { type: 'START_EXPEDITION', realmId: 'crimson_gorge' });
+    const bossNode = state.expedition!.nodes.find((n) => n.type === 'RealmBoss')!;
+    const parentNode = state.expedition!.nodes.find((n) => n.nextIds.includes(bossNode.id))!;
+    state = { ...state, expedition: { ...state.expedition!, currentNodeId: parentNode.id } };
+    state = dispatch(state, { type: 'ADVANCE_NODE', nodeId: bossNode.id });
+
+    let guard = 0;
+    while (state.expedition?.combat && guard < 40) {
+      state = dispatch(state, { type: 'COMBAT_ACTION', move: { kind: 'basic' } });
+      guard++;
+    }
+    expect(state.samsara.unlockedDiscoveries).toContain('starlight_body_mantra');
+  });
 });

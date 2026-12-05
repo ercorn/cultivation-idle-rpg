@@ -26,29 +26,39 @@ export function useGameEngine() {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const loadedState = await loadStateTransactional();
-      if (cancelled) return;
+      try {
+        const loadedState = await loadStateTransactional();
+        if (cancelled) return;
 
-      const now = Date.now();
-      let finalState = loadedState;
-      if (loadedState.lastSavedAtMs > 0 && now > loadedState.lastSavedAtMs) {
-        const elapsedSec = Math.floor((now - loadedState.lastSavedAtMs) / 1000);
-        if (elapsedSec >= 5) {
-          const res = catchUpOffline(loadedState, elapsedSec);
-          finalState = res.state;
-          if (res.simulatedSeconds > 0 || res.hitLifespan) {
-            setOfflineReport({
-              simulatedSeconds: res.simulatedSeconds,
-              hitLifespan: res.hitLifespan,
-            });
+        const now = Date.now();
+        let finalState = loadedState;
+        if (loadedState.lastSavedAtMs > 0 && now > loadedState.lastSavedAtMs) {
+          const elapsedSec = Math.floor((now - loadedState.lastSavedAtMs) / 1000);
+          if (elapsedSec >= 5) {
+            const res = catchUpOffline(loadedState, elapsedSec);
+            finalState = res.state;
+            if (res.simulatedSeconds > 0 || res.hitLifespan) {
+              setOfflineReport({
+                simulatedSeconds: res.simulatedSeconds,
+                hitLifespan: res.hitLifespan,
+              });
+            }
           }
         }
-      }
 
-      finalState = { ...finalState, lastSavedAtMs: now };
-      stateRef.current = finalState;
-      setState(finalState);
-      setLoaded(true);
+        finalState = { ...finalState, lastSavedAtMs: now };
+        stateRef.current = finalState;
+        setState(finalState);
+      } catch {
+        if (cancelled) return;
+        const fallback = { ...createInitialState(), lastSavedAtMs: Date.now() };
+        stateRef.current = fallback;
+        setState(fallback);
+      } finally {
+        if (!cancelled) {
+          setLoaded(true);
+        }
+      }
     })();
 
     return () => {
@@ -72,7 +82,7 @@ export function useGameEngine() {
         lastSavedAtMs: Date.now(),
       };
       stateRef.current = snapshot;
-      void saveStateTransactional(snapshot);
+      void saveStateTransactional(snapshot).catch(() => undefined);
     };
 
     const saveTimer = window.setInterval(persist, 10000);
@@ -104,7 +114,7 @@ export function useGameEngine() {
       const stamped = { ...next, lastSavedAtMs: Date.now() };
       stateRef.current = stamped;
       setState(stamped);
-      void saveStateTransactional(stamped);
+      void saveStateTransactional(stamped).catch(() => undefined);
     },
     [],
   );

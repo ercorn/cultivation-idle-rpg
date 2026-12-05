@@ -1,4 +1,4 @@
-export type ItemCategory = 'material' | 'pill';
+export type ItemCategory = 'material' | 'pill' | 'catalyst';
 
 export interface ItemDef {
   readonly id: string;
@@ -58,9 +58,8 @@ export const ITEMS_TABLE: Readonly<Record<string, ItemDef>> = {
   foundation_pill: {
     id: 'foundation_pill',
     name: 'Heavenly Foundation Pill',
-    category: 'pill',
+    category: 'catalyst',
     description: 'Essential catalyst for condensing a Heaven or Perfect Foundation.',
-    instabilityDelta: -10,
   },
 } as const;
 

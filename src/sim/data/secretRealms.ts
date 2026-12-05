@@ -20,6 +20,7 @@ export interface SecretRealmDef {
   readonly enemyPool: readonly string[];
   readonly bossId: string;
   readonly gongfaRewardId: string | null;
+  readonly bonusGongfaRewardId?: string | null;
 }
 
 export const ENEMIES_TABLE: Readonly<Record<string, EnemyDef>> = {
@@ -117,5 +118,6 @@ export const SECRET_REALMS: Readonly<Record<string, SecretRealmDef>> = {
     enemyPool: ['ember_ape', 'flame_wraith'],
     bossId: 'gorge_sovereign',
     gongfaRewardId: 'crimson_flame_lotus',
+    bonusGongfaRewardId: 'starlight_body_mantra',
   },
 } as const;

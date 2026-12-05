@@ -1,14 +1,14 @@
 // @vitest-environment jsdom
 import 'fake-indexeddb/auto';
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import { App } from '../../src/ui/App';
-import { clearSaveDbForTest } from '../../src/storage/indexedDb';
+import * as idbStorage from '../../src/storage/indexedDb';
 
 describe('Ink-Wash PWA UI', () => {
   beforeEach(async () => {
     cleanup();
-    await clearSaveDbForTest();
+    await idbStorage.clearSaveDbForTest();
   });
 
   it('renders HeaderStrip stats and switches cleanly across all 5 tabs', async () => {
@@ -48,5 +48,16 @@ describe('Ink-Wash PWA UI', () => {
     fireEvent.click(nodeButtons[0]!);
     // Combat arena opens with Basic Strike button
     expect(screen.getByRole('button', { name: /Basic Strike/i })).toBeTruthy();
+  });
+
+  it('recovers gracefully to default state if IndexedDB load rejects', async () => {
+    const spy = vi
+      .spyOn(idbStorage, 'loadStateTransactional')
+      .mockRejectedValueOnce(new Error('IndexedDB unavailable'));
+    render(<App />);
+    expect(await screen.findByText(/Mortal Vessel/i)).toBeTruthy();
+    // Ensure interactive button works even after IDB rejection
+    fireEvent.click(screen.getByRole('button', { name: /Study Laws/i }));
+    spy.mockRestore();
   });
 });

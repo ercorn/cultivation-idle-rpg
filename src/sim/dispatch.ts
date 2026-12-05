@@ -1,5 +1,6 @@
 import { GONGFA_TABLE } from './data/gongfa';
-import { ITEMS_TABLE } from './data/items';
+import { ALCHEMY_RECIPES, ITEMS_TABLE } from './data/items';
+import { BODY_VOLUME_KEYS } from './invariantsHelpers';
 import {
   REALMS,
   getCultivatorStats,
@@ -43,28 +44,56 @@ export function getBreakthroughComprehensionReq(state: GameState): number {
   return Math.max(10, Math.round(realm.requiredComprehension * ratio));
 }
 
+type FoundationResolution =
+  | { ok: true; grade: FoundationGrade; pillCost: number }
+  | { ok: false; reason: string };
+
 function resolveFoundationGrade(
   state: GameState,
   requested: FoundationGrade | undefined,
   forced: boolean,
   comprehensionReq: number,
-): { grade: FoundationGrade; pillCost: number } {
+): FoundationResolution {
   if (forced) {
-    return { grade: 'flawed', pillCost: 0 };
+    return { ok: true, grade: 'flawed', pillCost: 0 };
   }
   const pills = state.inventory.items.foundation_pill ?? 0;
   const comp = state.cultivator.comprehension;
 
-  if (requested === 'perfect' && pills >= 2 && comp >= comprehensionReq * 1.6) {
-    return { grade: 'perfect', pillCost: 2 };
+  if (requested === 'perfect') {
+    if (pills < 2 || comp < comprehensionReq * 1.6) {
+      return {
+        ok: false,
+        reason: `Perfect Foundation requires 2 Heavenly Foundation Pills (${pills}/2) and ${Math.ceil(comprehensionReq * 1.6)} Comprehension (${Math.floor(comp)}).`,
+      };
+    }
+    return { ok: true, grade: 'perfect', pillCost: 2 };
   }
-  if (requested === 'heaven' && pills >= 1 && comp >= comprehensionReq * 1.25) {
-    return { grade: 'heaven', pillCost: 1 };
+  if (requested === 'heaven') {
+    if (pills < 1 || comp < comprehensionReq * 1.25) {
+      return {
+        ok: false,
+        reason: `Heaven Foundation requires 1 Heavenly Foundation Pill (${pills}/1) and ${Math.ceil(comprehensionReq * 1.25)} Comprehension (${Math.floor(comp)}).`,
+      };
+    }
+    return { ok: true, grade: 'heaven', pillCost: 1 };
   }
   if (requested === 'flawed') {
-    return { grade: 'flawed', pillCost: 0 };
+    return { ok: true, grade: 'flawed', pillCost: 0 };
   }
-  return { grade: 'earth', pillCost: 0 };
+  return { ok: true, grade: 'earth', pillCost: 0 };
+}
+
+function normalizeIdleTarget(activity: IdleActivity, targetId: string | null | undefined): string | null {
+  if (activity === 'temper_body') {
+    const match = BODY_VOLUME_KEYS.find((k) => k === targetId);
+    return match ?? 'skin';
+  }
+  if (activity === 'alchemy') {
+    const recipe = ALCHEMY_RECIPES.find((r) => r.id === targetId);
+    return recipe ? recipe.id : ALCHEMY_RECIPES[0]!.id;
+  }
+  return null;
 }
 
 function handleAttemptBreakthrough(
@@ -152,6 +181,12 @@ function handleAttemptBreakthrough(
       lacksComprehension,
       reqComp,
     );
+    if (!resolved.ok) {
+      return appendLog(state, {
+        kind: 'warning',
+        message: resolved.reason,
+      });
+    }
     nextFoundation = resolved.grade;
     if (resolved.pillCost > 0) {
       nextItems.foundation_pill = (nextItems.foundation_pill ?? 0) - resolved.pillCost;
@@ -254,6 +289,12 @@ function handleEquipGongfa(state: GameState, gongfaId: string): GameState {
 }
 
 function handleConsumePill(state: GameState, itemId: string): GameState {
+  if (state.expedition?.combat != null) {
+    return appendLog(state, {
+      kind: 'warning',
+      message: 'Cannot consume pills from your pouch mid-combat; use them in the Combat Arena.',
+    });
+  }
   const qty = state.inventory.items[itemId] ?? 0;
   const def = ITEMS_TABLE[itemId];
   if (qty <= 0 || !def || def.category !== 'pill') {
@@ -324,7 +365,7 @@ export function dispatch(state: GameState, action: GameAction): GameState {
   let next: GameState;
   switch (action.type) {
     case 'SET_ACTIVITY': {
-      const targetId = action.targetId ?? null;
+      const targetId = normalizeIdleTarget(action.activity, action.targetId);
       const changed =
         state.idle.activity !== action.activity || state.idle.targetId !== targetId;
       next = {

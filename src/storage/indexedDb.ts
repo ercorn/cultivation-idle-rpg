@@ -52,7 +52,9 @@ function tryParseAndMigrate(raw: unknown): GameState | null {
   }
 }
 
-export async function saveStateTransactional(state: GameState): Promise<void> {
+let saveQueue: Promise<void> = Promise.resolve();
+
+async function performTransactionalSave(state: GameState): Promise<void> {
   validateGameState(state);
   const serialized = JSON.stringify(state);
   const db = await openSaveDb();
@@ -83,6 +85,12 @@ export async function saveStateTransactional(state: GameState): Promise<void> {
   } finally {
     db.close();
   }
+}
+
+export function saveStateTransactional(state: GameState): Promise<void> {
+  const run = saveQueue.catch(() => undefined).then(() => performTransactionalSave(state));
+  saveQueue = run.catch(() => undefined);
+  return run;
 }
 
 export async function loadStateTransactional(): Promise<GameState> {

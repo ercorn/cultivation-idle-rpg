@@ -88,11 +88,11 @@ export function AlchemyGearTab({ state, send }: AlchemyGearTabProps) {
                 {def.category === 'pill' && (
                   <button
                     type="button"
-                    disabled={qty <= 0}
+                    disabled={qty <= 0 || state.expedition?.combat != null}
                     onClick={() => send({ type: 'CONSUME_PILL', itemId: id })}
                     className="shrink-0 rounded border border-gold/50 px-2.5 py-1 text-xs text-gold disabled:opacity-40"
                   >
-                    Consume
+                    {state.expedition?.combat != null ? 'In Combat' : 'Consume'}
                   </button>
                 )}
               </div>

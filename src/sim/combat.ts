@@ -64,6 +64,10 @@ function applyVictoryRewards(state: GameState, enemyId: string): GameState {
       discoveries.push(realmDef.gongfaRewardId);
       const gfName = GONGFA_TABLE[realmDef.gongfaRewardId]?.name ?? realmDef.gongfaRewardId;
       extraMsg = ` Unlocked ${gfName}!`;
+    } else if (realmDef?.bonusGongfaRewardId && !discoveries.includes(realmDef.bonusGongfaRewardId)) {
+      discoveries.push(realmDef.bonusGongfaRewardId);
+      const gfName = GONGFA_TABLE[realmDef.bonusGongfaRewardId]?.name ?? realmDef.bonusGongfaRewardId;
+      extraMsg = ` Unlocked ${gfName}!`;
     }
   }
 

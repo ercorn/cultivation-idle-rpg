@@ -65,41 +65,65 @@ function canAffordRecipe(
   return true;
 }
 
-export function tick(state: GameState, dtSeconds: number): GameState {
-  if (!Number.isFinite(dtSeconds) || dtSeconds <= 0) {
-    return state;
-  }
-  if (state.cultivator.ageYears >= state.cultivator.lifespanYears) {
-    return state;
-  }
-
-  const remainingLifeSeconds =
+function nextBoundaryDt(state: GameState, remaining: number): number {
+  let step = remaining;
+  const remainingLife =
     (state.cultivator.lifespanYears - state.cultivator.ageYears) * SECONDS_PER_YEAR;
-  const effectiveDt = Math.min(dtSeconds, remainingLifeSeconds);
-  if (effectiveDt <= 0) {
-    return state;
+  step = Math.min(step, remainingLife);
+
+  if (state.cultivator.foundationWoundedTicks > 0) {
+    step = Math.min(step, state.cultivator.foundationWoundedTicks);
   }
 
   const stats = getCultivatorStats(state);
+  if (state.idle.activity === 'temper_body') {
+    const vol = resolveBodyVolume(state.idle.targetId);
+    const req = getBodyRankXpRequired(vol, state.body[vol].rank);
+    const xpRate = BASE_BODY_XP_PER_SEC * stats.compGainMult;
+    const needed = req - state.body[vol].xp;
+    if (needed > 0 && xpRate > 0) {
+      step = Math.min(step, needed / xpRate);
+    }
+  } else if (state.idle.activity === 'alchemy') {
+    const recipe =
+      ALCHEMY_RECIPES.find((r) => r.id === state.idle.targetId) ?? ALCHEMY_RECIPES[0]!;
+    const needed = recipe.durationTicks - state.idle.progressSeconds;
+    if (needed > 0) {
+      step = Math.min(step, needed);
+    }
+  }
+
+  return Math.max(0, step);
+}
+
+function stepSegment(state: GameState, dt: number): GameState {
+  const stats = getCultivatorStats(state);
   const gongfa = getGongfaBonuses(state.inventory.equippedGongfaIds);
-  const nextAge = Math.min(
-    state.cultivator.lifespanYears,
-    state.cultivator.ageYears + effectiveDt / SECONDS_PER_YEAR,
-  );
+  const remainingLife =
+    (state.cultivator.lifespanYears - state.cultivator.ageYears) * SECONDS_PER_YEAR;
+  const hitCap = dt >= remainingLife - 1e-9;
+  const nextAge = hitCap
+    ? state.cultivator.lifespanYears
+    : Math.min(state.cultivator.lifespanYears, state.cultivator.ageYears + dt / SECONDS_PER_YEAR);
+
+  const nextWounded =
+    dt >= state.cultivator.foundationWoundedTicks - 1e-9
+      ? 0
+      : Math.max(0, state.cultivator.foundationWoundedTicks - dt);
 
   let next: GameState = {
     ...state,
-    tickCount: state.tickCount + effectiveDt,
+    tickCount: state.tickCount + dt,
     cultivator: {
       ...state.cultivator,
       ageYears: nextAge,
-      foundationWoundedTicks: Math.max(0, state.cultivator.foundationWoundedTicks - effectiveDt),
+      foundationWoundedTicks: nextWounded,
       maxHp: stats.maxHp,
       hp:
         state.expedition?.combat == null
           ? Math.min(
               stats.maxHp,
-              state.cultivator.hp + (0.5 + state.body.blood.rank * 0.5) * effectiveDt,
+              state.cultivator.hp + (0.5 + state.body.blood.rank * 0.5) * dt,
             )
           : Math.min(stats.maxHp, state.cultivator.hp),
     },
@@ -108,17 +132,17 @@ export function tick(state: GameState, dtSeconds: number): GameState {
   const activity = state.idle.activity;
 
   if (activity === 'meditate') {
-    const gainedQi = BASE_QI_PER_SEC * stats.qiGainMult * gongfa.qiMult * effectiveDt;
+    const gainedQi = BASE_QI_PER_SEC * stats.qiGainMult * gongfa.qiMult * dt;
     next = {
       ...next,
       cultivator: {
         ...next.cultivator,
         qi: Math.min(next.cultivator.qiCap, next.cultivator.qi + gainedQi),
-        instability: Math.max(0, next.cultivator.instability - INSTABILITY_DECAY_MEDITATE * effectiveDt),
+        instability: Math.max(0, next.cultivator.instability - INSTABILITY_DECAY_MEDITATE * dt),
       },
     };
   } else if (activity === 'study') {
-    const gainedComp = BASE_COMP_PER_SEC * stats.compGainMult * gongfa.compMult * effectiveDt;
+    const gainedComp = BASE_COMP_PER_SEC * stats.compGainMult * gongfa.compMult * dt;
     next = {
       ...next,
       cultivator: {
@@ -127,20 +151,20 @@ export function tick(state: GameState, dtSeconds: number): GameState {
           next.cultivator.comprehensionCap,
           next.cultivator.comprehension + gainedComp,
         ),
-        instability: Math.max(0, next.cultivator.instability - INSTABILITY_DECAY_STUDY * effectiveDt),
+        instability: Math.max(0, next.cultivator.instability - INSTABILITY_DECAY_STUDY * dt),
       },
     };
   } else if (activity === 'temper_body') {
     const vol = resolveBodyVolume(state.idle.targetId);
     const def = BODY_VOLUMES[vol];
     let rank = next.body[vol].rank;
-    let xp = next.body[vol].xp + BASE_BODY_XP_PER_SEC * stats.compGainMult * effectiveDt;
+    let xp = next.body[vol].xp + BASE_BODY_XP_PER_SEC * stats.compGainMult * dt;
     let stones = next.inventory.spiritStones;
     let cores = next.inventory.items.beast_core ?? 0;
     let paused = false;
     let rankedUp = 0;
 
-    while (xp >= getBodyRankXpRequired(vol, rank)) {
+    while (xp >= getBodyRankXpRequired(vol, rank) - 1e-9) {
       const req = getBodyRankXpRequired(vol, rank);
       if (stones < def.stoneCostPerStep || cores < def.coreCostPerRank) {
         xp = req;
@@ -149,7 +173,7 @@ export function tick(state: GameState, dtSeconds: number): GameState {
       }
       stones -= def.stoneCostPerStep;
       cores -= def.coreCostPerRank;
-      xp -= req;
+      xp = Math.max(0, xp - req);
       rank += 1;
       rankedUp += 1;
     }
@@ -211,20 +235,17 @@ export function tick(state: GameState, dtSeconds: number): GameState {
         message: `Out of ingredients for ${recipe.name}; returning to meditation.`,
       });
     } else {
-      let progress = next.idle.progressSeconds + effectiveDt;
+      let progress = next.idle.progressSeconds + dt;
       let stones = next.inventory.spiritStones;
       const items = { ...next.inventory.items };
       let crafted = 0;
-      let ranOut = false;
 
-      while (progress >= recipe.durationTicks) {
+      while (progress >= recipe.durationTicks - 1e-9) {
         const hasMaterials =
           stones >= recipe.spiritStoneCost &&
           recipe.ingredients.every((ing) => (items[ing.itemId] ?? 0) >= ing.count);
 
         if (!hasMaterials) {
-          progress = 0;
-          ranOut = true;
           break;
         }
 
@@ -233,15 +254,19 @@ export function tick(state: GameState, dtSeconds: number): GameState {
           items[ing.itemId] = (items[ing.itemId] ?? 0) - ing.count;
         }
         items[recipe.outputItemId] = (items[recipe.outputItemId] ?? 0) + recipe.outputCount;
-        progress -= recipe.durationTicks;
+        progress = Math.max(0, progress - recipe.durationTicks);
         crafted += recipe.outputCount;
       }
 
+      const canContinue =
+        stones >= recipe.spiritStoneCost &&
+        recipe.ingredients.every((ing) => (items[ing.itemId] ?? 0) >= ing.count);
+
       next = {
         ...next,
-        idle: ranOut
-          ? { activity: 'meditate', targetId: null, progressSeconds: 0 }
-          : { ...next.idle, targetId: recipe.id, progressSeconds: progress },
+        idle: canContinue
+          ? { ...next.idle, targetId: recipe.id, progressSeconds: progress }
+          : { activity: 'meditate', targetId: null, progressSeconds: 0 },
         inventory: {
           ...next.inventory,
           spiritStones: stones,
@@ -256,7 +281,7 @@ export function tick(state: GameState, dtSeconds: number): GameState {
           message: `Concocted ${crafted}x ${itemName}.`,
         });
       }
-      if (ranOut) {
+      if (!canContinue) {
         next = appendLog(next, {
           kind: 'warning',
           message: `Ingredients exhausted for ${recipe.name}; returning to meditation.`,
@@ -268,20 +293,71 @@ export function tick(state: GameState, dtSeconds: number): GameState {
       ...next,
       cultivator: {
         ...next.cultivator,
-        instability: Math.max(0, next.cultivator.instability - 0.4 * effectiveDt),
+        instability: Math.max(0, next.cultivator.instability - 0.4 * dt),
       },
     };
   }
 
-  if (next.cultivator.ageYears >= next.cultivator.lifespanYears) {
-    next = appendLog(next, {
+  return next;
+}
+
+export function tick(state: GameState, dtSeconds: number): GameState {
+  if (!Number.isFinite(dtSeconds) || dtSeconds <= 0) {
+    return state;
+  }
+  if (state.cultivator.ageYears >= state.cultivator.lifespanYears) {
+    return state;
+  }
+
+  let current = state;
+  let remaining = dtSeconds;
+  let guard = 0;
+
+  while (
+    remaining > 1e-9 &&
+    current.cultivator.ageYears < current.cultivator.lifespanYears &&
+    guard < 50000
+  ) {
+    guard++;
+
+    if (current.idle.activity === 'alchemy') {
+      const recipe =
+        ALCHEMY_RECIPES.find((r) => r.id === current.idle.targetId) ?? ALCHEMY_RECIPES[0]!;
+      if (!canAffordRecipe(current, recipe.spiritStoneCost, recipe.ingredients)) {
+        current = appendLog(
+          {
+            ...current,
+            idle: { activity: 'meditate', targetId: null, progressSeconds: 0 },
+          },
+          {
+            kind: 'warning',
+            message: `Out of ingredients for ${recipe.name}; returning to meditation.`,
+          },
+        );
+      }
+    }
+
+    const step = nextBoundaryDt(current, remaining);
+    if (step <= 1e-12) {
+      break;
+    }
+    current = stepSegment(current, step);
+    remaining -= step;
+  }
+
+  if (
+    current.cultivator.ageYears >= current.cultivator.lifespanYears &&
+    state.cultivator.ageYears < state.cultivator.lifespanYears
+  ) {
+    current = appendLog(current, {
       kind: 'warning',
-      message: 'Your mortal lifespan is exhausted. Enter the Wheel of Samsara to carry your Dao forward.',
+      message:
+        'Your mortal lifespan is exhausted. Enter the Wheel of Samsara to carry your Dao forward.',
     });
   }
 
-  validateGameState(next);
-  return next;
+  validateGameState(current);
+  return current;
 }
 
 export function catchUpOffline(
