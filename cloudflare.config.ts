@@ -1,14 +1,23 @@
-import type { CloudflareConfig } from "cf/config";
+import { bindings, defineConfig } from "cf/config";
 
-export default {
+export default defineConfig({
   worker: {
-    "name": "cultivation-idle-rpg",
-    "compatibilityDate": "2026-11-27",
-    "observability": {
-      "enabled": true
+    name: "cultivation-idle-rpg",
+    compatibilityDate: "2026-12-05",
+    entrypoint: "./worker/index.ts",
+    observability: {
+      enabled: true,
+      traces: {
+        enabled: true,
+      },
     },
-    "assets": {
-      "notFoundHandling": "single-page-application"
-    }
-  }
-} satisfies CloudflareConfig;
+    assets: {
+      notFoundHandling: "single-page-application",
+      runWorkerFirst: true,
+    },
+    env: {
+      ASSETS: bindings.assets(),
+      GATE_PASSWORD: bindings.secret(),
+    },
+  },
+});

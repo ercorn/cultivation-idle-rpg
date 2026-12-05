@@ -4,8 +4,8 @@ A long-form Chinese Xianxia & eldritch-progression idle RPG built as a mobile-fi
 
 ## Live & Local Links
 
-- **Cloudflare Workers URL (once deployed & Access-locked):** https://cultivation-idle-rpg.ercorn.workers.dev
-- **Local Dev Preview:** `http://localhost:5173/` (`npm run dev`) or `http://localhost:4173/` (`npx vite preview`)
+- **Cloudflare Workers URL (password-gated):** https://cultivation-idle-rpg.ercorn.workers.dev
+- **Local Dev Preview:** `http://localhost:5173/` (`npm run dev` / `npx cf dev`) or `http://localhost:4173/` (`npx vite preview`)
 
 ## Design & Reference Docs
 
@@ -17,20 +17,23 @@ A long-form Chinese Xianxia & eldritch-progression idle RPG built as a mobile-fi
 
 ```bash
 npm run dev        # Start local dev server
-npm run test       # Run Vitest simulation, persistence, and UI tests
+npm run test       # Run Vitest simulation, persistence, Worker gate, and UI tests
 npm run typecheck  # Strict TypeScript check
-npm run build      # Typecheck + production Vite PWA + Cloudflare Workers assets build
-npm run deploy     # Deploy to Cloudflare Workers (after `cf auth login`)
+npm run build      # Typecheck + production Vite PWA + Worker build
+npm run deploy     # Deploy Worker + static assets to Cloudflare (after `cf auth login`)
 ```
 
-## Deploying Privately to Cloudflare Workers (Owner-Only)
+## Deploying Privately on Cloudflare Workers Free (Built-In Password Gate)
 
-Your Cloudflare Workers subdomain (`ercorn.workers.dev`) and `cloudflare.config.ts` are already configured. Before your first deploy:
+No Zero Trust plan or card is required. [worker/index.ts](worker/index.ts) runs ahead of all static assets (`runWorkerFirst: true`) and enforces a constant-time SHA-256 + signed `HttpOnly` cookie password gate (`GATE_PASSWORD`). Unconfigured deployments fail closed (`503`).
 
-1. **Enable Cloudflare Zero Trust Access (Free):** Open the [Cloudflare Dashboard](https://dash.cloudflare.com/046e02b952fb51d29ec0ea0d4b26ed64) → **Zero Trust** → click **Enable Access** (Free plan).
-2. **Authenticate `cf` CLI & Deploy:**
+1. **Authenticate `cf` CLI & Deploy:**
    ```bash
    npx cf auth login
    npm run deploy
    ```
-3. **Lock to Your Email Only:** In **Workers & Pages → `cultivation-idle-rpg` → Settings → Domains & Routes** (or Zero Trust Access Applications), enable Cloudflare Access allowing only your email (`rctexvn@gmail.com`) via one-time PIN (or ask the agent to create the reusable Access policy & app via the Cloudflare MCP once Access is enabled).
+2. **Set Your Passphrase Secret:**
+   ```bash
+   npx wrangler secret put GATE_PASSWORD --name cultivation-idle-rpg
+   ```
+   *(Or for local `cf dev`, copy `.dev.vars.example` to `.dev.vars` and set `GATE_PASSWORD`.)*
