@@ -7,6 +7,9 @@ import {
   getRealmDef,
   getSubStageLabel,
 } from './data/realms';
+import { SECRET_REALMS } from './data/secretRealms';
+import { resolveCombatTurn, type CombatMove } from './combat';
+import { generateExpedition, stepExpeditionNode } from './expedition';
 import { validateGameState } from './invariants';
 import { appendLog } from './log';
 import { nextFloat01 } from './rng';
@@ -24,7 +27,11 @@ export type GameAction =
   | { type: 'EQUIP_GONGFA'; gongfaId: string }
   | { type: 'CONSUME_PILL'; itemId: string }
   | { type: 'TRIGGER_SAMSARA' }
-  | { type: 'CLEAR_EXPEDITION' };
+  | { type: 'CLEAR_EXPEDITION' }
+  | { type: 'START_EXPEDITION'; realmId: string }
+  | { type: 'ADVANCE_NODE'; nodeId: string }
+  | { type: 'COMBAT_ACTION'; move: CombatMove }
+  | { type: 'RETREAT_EXPEDITION' };
 
 export function getBreakthroughComprehensionReq(state: GameState): number {
   const realm = getRealmDef(state.cultivator.realmIndex);
@@ -343,10 +350,61 @@ export function dispatch(state: GameState, action: GameAction): GameState {
       next = handleTriggerSamsara(state);
       break;
     case 'CLEAR_EXPEDITION':
+    case 'RETREAT_EXPEDITION':
       next = {
         ...state,
         expedition: null,
       };
+      if (action.type === 'RETREAT_EXPEDITION' && state.expedition) {
+        next = appendLog(next, {
+          kind: 'info',
+          message: 'Retreated safely from the Secret Realm.',
+        });
+      }
+      break;
+    case 'START_EXPEDITION': {
+      const realm = SECRET_REALMS[action.realmId];
+      if (!realm) {
+        next = state;
+        break;
+      }
+      if (state.expedition) {
+        next = appendLog(state, {
+          kind: 'warning',
+          message: 'Finish or retreat from your current expedition first.',
+        });
+        break;
+      }
+      if (state.inventory.spiritStones < realm.entryStoneCost) {
+        next = appendLog(state, {
+          kind: 'warning',
+          message: `Need ${realm.entryStoneCost} Spirit Stones to enter ${realm.name}.`,
+        });
+        break;
+      }
+      const { expedition, nextRng } = generateExpedition(action.realmId, state.rngState);
+      next = appendLog(
+        {
+          ...state,
+          rngState: nextRng,
+          inventory: {
+            ...state.inventory,
+            spiritStones: state.inventory.spiritStones - realm.entryStoneCost,
+          },
+          expedition,
+        },
+        {
+          kind: 'info',
+          message: `Entered ${realm.name}. Choose a path forward.`,
+        },
+      );
+      break;
+    }
+    case 'ADVANCE_NODE':
+      next = stepExpeditionNode(state, action.nodeId);
+      break;
+    case 'COMBAT_ACTION':
+      next = resolveCombatTurn(state, action.move);
       break;
   }
 
