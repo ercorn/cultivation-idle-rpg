@@ -14,7 +14,15 @@ build/
 
 # Logs & caches
 *.log
+*.tsbuildinfo
 .DS_Store
 .playwright-cli/
 .worktrees/
 .superpowers/
+
+# wrangler files
+.wrangler
+.dev.vars*
+!.dev.vars.example
+!.env.example
+.cloudflare/
