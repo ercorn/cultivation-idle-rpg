@@ -40,6 +40,7 @@ export function validateGameState(state: GameState): void {
     assertFiniteNonNegative(progress.xp, `body.${vol}.xp`);
   }
 
+  assertFiniteNonNegative(state.idle.progressSeconds, 'idle.progressSeconds');
   assertFiniteNonNegative(state.inventory.spiritStones, 'spiritStones');
   assertSim(state.inventory.equippedGongfaIds.length <= MAX_EQUIPPED_GONGFA, 'too many equipped gongfa');
   for (const [itemId, qty] of Object.entries(state.inventory.items)) {

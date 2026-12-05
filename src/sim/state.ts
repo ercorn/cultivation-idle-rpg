@@ -106,6 +106,7 @@ export interface GameState {
   idle: {
     activity: IdleActivity;
     targetId: string | null;
+    progressSeconds: number;
   };
   inventory: {
     spiritStones: number;
@@ -170,6 +171,7 @@ export function createInitialState(seed = 0x517cc1b7, savedAtMs = 0): GameState 
     idle: {
       activity: 'meditate',
       targetId: null,
+      progressSeconds: 0,
     },
     inventory: {
       spiritStones: 20,
