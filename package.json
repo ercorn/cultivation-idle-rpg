@@ -9,8 +9,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "preview": "vite preview",
-    "deploy": "cf deploy"
+    "preview": "vite preview"
   },
   "dependencies": {
     "react": "^19.0.0",

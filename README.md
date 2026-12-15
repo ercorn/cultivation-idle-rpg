@@ -4,8 +4,8 @@ A long-form Chinese Xianxia & eldritch-progression idle RPG built as a mobile-fi
 
 ## Live & Local Links
 
-- **Cloudflare Workers URL (password-gated):** https://cultivation-idle-rpg.ercorn.workers.dev
-- **Local Dev Preview:** `http://localhost:5173/` (`npm run dev` / `npx cf dev`) or `http://localhost:4173/` (`npx vite preview`)
+- **Live Game (GitHub Pages):** https://ercorn.github.io/cultivation-idle-rpg/
+- **Local Dev Preview:** `http://localhost:5173/` (`npm run dev`) or `http://localhost:4173/` (`npm run preview`)
 
 ## Design & Reference Docs
 
@@ -17,23 +17,8 @@ A long-form Chinese Xianxia & eldritch-progression idle RPG built as a mobile-fi
 
 ```bash
 npm run dev        # Start local dev server
-npm run test       # Run Vitest simulation, persistence, Worker gate, and UI tests
+npm run test       # Run Vitest simulation, persistence, and UI tests
 npm run typecheck  # Strict TypeScript check
-npm run build      # Typecheck + production Vite PWA + Worker build
-npm run deploy     # Deploy Worker + static assets to Cloudflare (after `cf auth login`)
+npm run build      # Typecheck + production Vite PWA build (outputs to dist/)
+npm run preview    # Preview production build locally
 ```
-
-## Deploying Privately on Cloudflare Workers Free (Built-In Password Gate)
-
-No Zero Trust plan or card is required. [worker/index.ts](worker/index.ts) runs ahead of all static assets (`runWorkerFirst: true`) and enforces a constant-time SHA-256 + signed `HttpOnly` cookie password gate (`GATE_PASSWORD`). Unconfigured deployments fail closed (`503`).
-
-1. **Authenticate `cf` CLI & Deploy:**
-   ```bash
-   npx cf auth login
-   npm run deploy
-   ```
-2. **Set Your Passphrase Secret:**
-   ```bash
-   npx wrangler secret put GATE_PASSWORD --name cultivation-idle-rpg
-   ```
-   *(Or for local `cf dev`, copy `.dev.vars.example` to `.dev.vars` and set `GATE_PASSWORD`.)*
