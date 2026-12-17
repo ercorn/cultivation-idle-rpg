@@ -1,32 +1,99 @@
-import { useState } from 'react';
-import { HeaderStrip } from './components/HeaderStrip';
-import { NavShell, type TabId } from './components/NavShell';
-import { AlchemyGearTab } from './tabs/AlchemyGearTab';
-import { BodyBloodTab } from './tabs/BodyBloodTab';
-import { CultivateTab } from './tabs/CultivateTab';
-import { DaoLogTab } from './tabs/DaoLogTab';
-import { ExploreTab } from './tabs/ExploreTab';
-import { useGameEngine } from './useGameEngine';
+import { useEffect } from 'react';
+import { GridCanvas } from './canvas/GridCanvas';
+import { ActionBar } from './components/ActionBar';
+import { Drawers } from './components/Drawers';
+import { InspectorPane } from './components/InspectorPane';
+import { StatusBar } from './components/StatusBar';
+import { useWorldEngine } from './useWorldEngine';
 
 export function App() {
-  const { state, offlineReport, dismissOfflineReport, send, replaceState } = useGameEngine();
-  const [activeTab, setActiveTab] = useState<TabId>('cultivate');
+  const {
+    world,
+    offlineSummary,
+    dismissOfflineSummary,
+    dispatchAction,
+    replaceWorld,
+    resetWorld,
+    selectedTile,
+    setSelectedTile,
+    armedAbilityId,
+    setArmedAbilityId,
+  } = useWorldEngine();
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) {
+        return;
+      }
+
+      switch (event.key) {
+        case 'w':
+        case 'W':
+        case 'ArrowUp':
+          event.preventDefault();
+          dispatchAction({ type: 'MOVE', dx: 0, dy: -1 });
+          break;
+        case 's':
+        case 'S':
+        case 'ArrowDown':
+          event.preventDefault();
+          dispatchAction({ type: 'MOVE', dx: 0, dy: 1 });
+          break;
+        case 'a':
+        case 'A':
+        case 'ArrowLeft':
+          event.preventDefault();
+          dispatchAction({ type: 'MOVE', dx: -1, dy: 0 });
+          break;
+        case 'd':
+        case 'D':
+        case 'ArrowRight':
+          event.preventDefault();
+          dispatchAction({ type: 'MOVE', dx: 1, dy: 0 });
+          break;
+        case ' ':
+        case '.':
+          event.preventDefault();
+          setArmedAbilityId(null);
+          dispatchAction({ type: 'END_TURN' });
+          break;
+        case 'f':
+        case 'F':
+          dispatchAction({ type: 'FORAGE_TILE' });
+          break;
+        case '1':
+        case '2':
+        case '3':
+        case '4': {
+          const idx = Number(event.key) - 1;
+          const abilityId = world.cultivator.knownAbilities[idx];
+          if (abilityId) {
+            setArmedAbilityId((prev) => (prev === abilityId ? null : abilityId));
+          }
+          break;
+        }
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [dispatchAction, setArmedAbilityId, world.cultivator.knownAbilities]);
 
   return (
     <div className="flex min-h-screen flex-col bg-obsidian text-parchment">
-      <HeaderStrip state={state} />
+      <StatusBar world={world} />
 
-      {offlineReport && (
-        <div className="mx-auto mt-2 flex w-full max-w-6xl items-center justify-between gap-2 px-3">
-          <div className="flex w-full items-center justify-between rounded border border-jade/50 bg-ink px-3 py-2 text-xs text-parchment">
+      {offlineSummary && (
+        <div className="mx-auto mt-2 w-full max-w-6xl px-3">
+          <div className="flex items-center justify-between rounded border border-jade/50 bg-ink px-3 py-2 text-xs">
             <span>
-              While away, your cultivator meditated for{' '}
-              <strong className="text-jade">{offlineReport.simulatedSeconds}s</strong>
-              {offlineReport.hitLifespan ? ' and reached the end of their lifespan.' : '.'}
+              While away, <strong className="text-jade">{offlineSummary.simulatedHours}h</strong>{' '}
+              passed in the world ({offlineSummary.eventsLogged} Chronicle updates).
             </span>
             <button
               type="button"
-              onClick={dismissOfflineReport}
+              onClick={dismissOfflineSummary}
               className="rounded border border-ink-border px-2 py-0.5 text-[11px] text-parchment-muted"
             >
               Dismiss
@@ -35,15 +102,34 @@ export function App() {
         </div>
       )}
 
-      <NavShell activeTab={activeTab} onSelectTab={setActiveTab}>
-        {activeTab === 'cultivate' && <CultivateTab state={state} send={send} />}
-        {activeTab === 'body' && <BodyBloodTab state={state} send={send} />}
-        {activeTab === 'explore' && <ExploreTab state={state} send={send} />}
-        {activeTab === 'alchemy' && <AlchemyGearTab state={state} send={send} />}
-        {activeTab === 'dao' && (
-          <DaoLogTab state={state} send={send} replaceState={replaceState} />
-        )}
-      </NavShell>
+      <main className="mx-auto grid w-full max-w-6xl flex-1 grid-cols-1 gap-3 p-3 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="flex flex-col gap-2">
+          <GridCanvas
+            world={world}
+            selectedTile={selectedTile}
+            armedAbilityId={armedAbilityId}
+            onSelectTile={setSelectedTile}
+            onClearArmedAbility={() => setArmedAbilityId(null)}
+            onAction={dispatchAction}
+          />
+          <ActionBar
+            world={world}
+            armedAbilityId={armedAbilityId}
+            onArmAbility={setArmedAbilityId}
+            onAction={dispatchAction}
+          />
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <InspectorPane world={world} selectedTile={selectedTile} />
+          <Drawers
+            world={world}
+            onAction={dispatchAction}
+            onReplaceWorld={replaceWorld}
+            onResetWorld={resetWorld}
+          />
+        </div>
+      </main>
     </div>
   );
 }
