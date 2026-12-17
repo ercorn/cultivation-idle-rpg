@@ -31,26 +31,25 @@ export function useWorldEngine() {
     async function init() {
       try {
         const loaded = await loadWorldTransactional();
-        if (cancelled) return;
-        if (loaded) {
-          const now = Date.now();
-          const elapsedSec = Math.max(0, (now - loaded.lastSavedAtMs) / 1000);
-          if (elapsedSec >= 10) {
-            const offline = stepWorldOffline(loaded, elapsedSec);
-            const updated: WorldState = { ...offline.state, lastSavedAtMs: now };
-            setWorld(updated);
+        if (cancelled || worldRef.current.worldTick > 0) return;
+        const now = Date.now();
+        const elapsedSec = Math.max(0, (now - loaded.lastSavedAtMs) / 1000);
+        if (loaded.lastSavedAtMs > 0 && elapsedSec >= 10) {
+          const offline = stepWorldOffline(loaded, elapsedSec);
+          const updated: WorldState = { ...offline.state, lastSavedAtMs: now };
+          worldRef.current = updated;
+          setWorld(updated);
+          if (offline.simulatedHours > 0) {
             setOfflineSummary({
               simulatedHours: offline.simulatedHours,
               eventsLogged: offline.eventsLogged,
             });
-            void saveWorldTransactional(updated);
-          } else {
-            setWorld(loaded);
           }
+          void saveWorldTransactional(updated).catch(() => {});
         } else {
-          const fresh = createInitialWorldState(undefined, Date.now());
-          setWorld(fresh);
-          void saveWorldTransactional(fresh);
+          worldRef.current = loaded;
+          setWorld(loaded);
+          void saveWorldTransactional(loaded).catch(() => {});
         }
       } catch {
         // Fallback to initial in-memory world if IndexedDB is unavailable
@@ -89,12 +88,11 @@ export function useWorldEngine() {
   }, []);
 
   const dispatchAction = useCallback((action: PlayerTurnAction) => {
-    setWorld((prev) => {
-      const next = stepTurn(prev, action);
-      const stamped: WorldState = { ...next, lastSavedAtMs: Date.now() };
-      void saveWorldTransactional(stamped);
-      return stamped;
-    });
+    const next = stepTurn(worldRef.current, action);
+    const stamped: WorldState = { ...next, lastSavedAtMs: Date.now() };
+    worldRef.current = stamped;
+    setWorld(stamped);
+    void saveWorldTransactional(stamped).catch(() => {});
   }, []);
 
   const replaceWorld = useCallback((next: WorldState) => {

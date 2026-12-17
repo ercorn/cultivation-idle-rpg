@@ -51,6 +51,9 @@ export function serializeWorldState(state: WorldState): SerializedWorldState {
 
 function hydrateChunk(raw: SerializedChunk): WorldChunk {
   if (
+    !Number.isInteger(raw.cx) ||
+    !Number.isInteger(raw.cy) ||
+    typeof raw.biome !== 'string' ||
     !Array.isArray(raw.terrain) ||
     raw.terrain.length !== CHUNK_TILES ||
     !Array.isArray(raw.elevation) ||
@@ -64,7 +67,7 @@ function hydrateChunk(raw: SerializedChunk): WorldChunk {
     !Array.isArray(raw.visibility) ||
     raw.visibility.length !== CHUNK_TILES
   ) {
-    throw new Error('Corrupted chunk typed-array length');
+    throw new Error('Corrupted chunk payload');
   }
   return {
     cx: raw.cx,
@@ -108,6 +111,20 @@ export function migrateWorldState(raw: unknown): WorldState {
     chunks.set('0,0', generateChunk(base.worldSeed, 0, 0));
   }
 
+  if (
+    !isPlainRecord(raw.turnEconomy) ||
+    !isPlainRecord(raw.camp) ||
+    !isPlainRecord(raw.cultivator) ||
+    !isPlainRecord(raw.protoSkills) ||
+    !isPlainRecord(raw.inventory) ||
+    !isPlainRecord(raw.entities) ||
+    !Array.isArray(raw.entities.slots) ||
+    !isPlainRecord(raw.weather) ||
+    !Array.isArray(raw.chronicle)
+  ) {
+    throw new Error('World save missing required sections');
+  }
+
   const { dirtyChunks: _omit, ...rest } = raw as unknown as SerializedWorldState;
   const candidate: WorldState = {
     ...base,
@@ -116,10 +133,10 @@ export function migrateWorldState(raw: unknown): WorldState {
     version: CURRENT_V2_VERSION,
   };
 
+  validateWorldState(candidate);
   const p = candidate.entities.slots[0];
   if (p) {
     computeVisibility(candidate.chunks, candidate.worldSeed, p.wx, p.wy, 7);
   }
-  validateWorldState(candidate);
   return candidate;
 }

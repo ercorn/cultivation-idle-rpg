@@ -66,8 +66,8 @@ export function GridCanvas({
     const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
     const widthPx = VIEW_COLS * TILE_PX;
     const heightPx = VIEW_ROWS * TILE_PX;
-    canvas.width = widthPx * dpr;
-    canvas.height = heightPx * dpr;
+    canvas.width = Math.round(widthPx * dpr);
+    canvas.height = Math.round(heightPx * dpr);
 
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -77,6 +77,9 @@ export function GridCanvas({
     ctx.font = '14px ui-monospace, SFMono-Regular, Menlo, monospace';
 
     const armedDef = armedAbilityId ? ABILITIES_TABLE[armedAbilityId] : undefined;
+
+    const pPos = worldToChunk(player.wx, player.wy);
+    const pElev = world.chunks.get(chunkKey(pPos.cx, pPos.cy))?.elevation[pPos.idx] ?? 0;
 
     for (let row = 0; row < VIEW_ROWS; row++) {
       const wy = originWy + row;
@@ -138,7 +141,8 @@ export function GridCanvas({
 
         if (armedDef) {
           const dist = Math.max(Math.abs(wx - player.wx), Math.abs(wy - player.wy));
-          if (dist <= armedDef.range) {
+          const effectiveRange = armedDef.range + (pElev > elev ? 1 : 0);
+          if (dist <= effectiveRange) {
             ctx.strokeStyle = 'rgba(212, 168, 83, 0.55)';
             ctx.lineWidth = 1;
             ctx.strokeRect(px + 1, py + 1, TILE_PX - 2, TILE_PX - 2);
@@ -155,7 +159,7 @@ export function GridCanvas({
 
     for (let i = 0; i < MAX_ENTITIES; i++) {
       const ent = world.entities.slots[i];
-      if (!ent) continue;
+      if (!ent || ent.hp <= 0) continue;
       const col = ent.wx - originWx;
       const row = ent.wy - originWy;
       if (col < 0 || col >= VIEW_COLS || row < 0 || row >= VIEW_ROWS) continue;

@@ -10,7 +10,7 @@ import {
 } from '../entities/entityTable';
 import { getEfficiencyPct, grantSkillXp } from '../entities/skills';
 import { nextUint32 } from '../rng';
-import { chunkKey, getOrCreateChunk, worldToChunk } from '../world/chunk';
+import { chunkKey, cloneChunksMap, getOrCreateChunk, worldToChunk } from '../world/chunk';
 import { computeVisibility } from '../world/los';
 import { applySurfaceReaction, tickChunkSurfaces } from '../world/surfaces';
 import { validateWorldState } from './invariants';
@@ -117,7 +117,32 @@ function runEnemyTurns(state: WorldState): WorldState {
 
   // Defeat setback: return to Sanctuary Camp with HP 1, +5y age
   if (player.hp <= 0) {
-    const recoveredSlots = [...current.entities.slots];
+    let recoveredTable = { ...current.entities, slots: [...current.entities.slots] };
+    const campOccupant = getEntitySlotAt(recoveredTable, current.camp.wx, current.camp.wy);
+    if (campOccupant > 0) {
+      const occ = recoveredTable.slots[campOccupant]!;
+      let moved = false;
+      for (const [odx, ody] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ] as const) {
+        const nx = current.camp.wx + odx;
+        const ny = current.camp.wy + ody;
+        const nPos = worldToChunk(nx, ny);
+        const nChunk = getOrCreateChunk(current.chunks, current.worldSeed, nPos.cx, nPos.cy);
+        if (isTerrainWalkable(nChunk.terrain[nPos.idx]!) && getEntitySlotAt(recoveredTable, nx, ny) === -1) {
+          recoveredTable.slots[campOccupant] = { ...occ, wx: nx, wy: ny };
+          moved = true;
+          break;
+        }
+      }
+      if (!moved) {
+        recoveredTable = despawnEntity(recoveredTable, campOccupant);
+      }
+    }
+    const recoveredSlots = [...recoveredTable.slots];
     recoveredSlots[0] = {
       ...player,
       wx: current.camp.wx,
@@ -134,7 +159,7 @@ function runEnemyTurns(state: WorldState): WorldState {
           ageYears: nextAge,
           instability: Math.min(100, current.cultivator.instability + 15),
         },
-        entities: { ...current.entities, slots: recoveredSlots },
+        entities: { ...recoveredTable, slots: recoveredSlots },
       },
       {
         kind: 'warning',
@@ -197,7 +222,7 @@ function applyStrike(
   }
 
   const player = state.entities.slots[0]!;
-  const dist = Math.abs(targetWx - player.wx) + Math.abs(targetWy - player.wy);
+  const dist = Math.max(Math.abs(targetWx - player.wx), Math.abs(targetWy - player.wy));
   const pPos = worldToChunk(player.wx, player.wy);
   const tPos = worldToChunk(targetWx, targetWy);
   const pChunk = getOrCreateChunk(state.chunks, state.worldSeed, pPos.cx, pPos.cy);
@@ -239,6 +264,7 @@ function applyStrike(
   let next = state;
   let dirty = next.dirtyChunkKeys;
   let reactionBurst = 0;
+  let affectedCoords: [number, number][] = [];
 
   if (def.createsSurface !== SurfaceId.None) {
     const react = applySurfaceReaction(
@@ -251,7 +277,11 @@ function applyStrike(
       def.surfaceTtl,
     );
     reactionBurst = react.burstDamage;
-    dirty = markChunkDirty(dirty, chunkKey(tPos.cx, tPos.cy));
+    affectedCoords = react.affectedCoords;
+    for (const [ax, ay] of react.affectedCoords) {
+      const aPos = worldToChunk(ax, ay);
+      dirty = markChunkDirty(dirty, chunkKey(aPos.cx, aPos.cy));
+    }
     if (react.label) {
       next = appendChronicle(next, {
         kind: 'combat',
@@ -267,6 +297,40 @@ function applyStrike(
   let nextEntities = next.entities;
   let nextWeaponDp = next.cultivator.weaponDurability;
   let nextSkills = next.protoSkills;
+
+  // Apply chain burst damage to entities standing on chained reaction tiles (excluding direct target handled below)
+  if (reactionBurst > 0 && affectedCoords.length > 0) {
+    for (const [ax, ay] of affectedCoords) {
+      if (ax === targetWx && ay === targetWy && targetSlot > 0) continue;
+      const chainSlot = getEntitySlotAt({ ...nextEntities, slots }, ax, ay);
+      if (chainSlot <= 0) continue;
+      const victim = slots[chainSlot]!;
+      const rem = Math.max(0, victim.hp - reactionBurst);
+      if (rem === 0) {
+        nextEntities = despawnEntity({ ...nextEntities, slots }, chainSlot);
+        slots = nextEntities.slots;
+        const items = { ...next.inventory.items };
+        items.beast_core = (items.beast_core ?? 0) + 1;
+        next = {
+          ...next,
+          inventory: {
+            ...next.inventory,
+            spiritStones: next.inventory.spiritStones + 4,
+            items,
+          },
+        };
+        next = appendChronicle(next, {
+          kind: 'combat',
+          message: `Chain reaction defeated ${victim.kind} (+4 Stones, +1 Beast Core).`,
+          wx: ax,
+          wy: ay,
+        });
+      } else {
+        slots = [...slots];
+        slots[chainSlot] = { ...victim, hp: rem };
+      }
+    }
+  }
 
   if (targetSlot > 0) {
     let target = slots[targetSlot]!;
@@ -296,12 +360,13 @@ function applyStrike(
     }
 
     const remainingHp = Math.max(0, target.hp - dmg);
-    if (nextWeaponDp > 0 && def.powerMult > 0) {
+    const usedBlade = nextWeaponDp > 0 && def.powerMult > 0;
+    if (usedBlade) {
       nextWeaponDp = Math.max(0, nextWeaponDp - 1);
     }
     nextSkills = grantSkillXp(
       nextSkills,
-      nextWeaponDp > 0 ? 'blade' : 'unarmed',
+      usedBlade ? 'blade' : 'unarmed',
       4,
     ).skills;
 
@@ -367,7 +432,11 @@ function applyStrike(
   return next;
 }
 
-export function stepTurn(state: WorldState, action: PlayerTurnAction): WorldState {
+export function stepTurn(inputState: WorldState, action: PlayerTurnAction): WorldState {
+  const state: WorldState = {
+    ...inputState,
+    chunks: cloneChunksMap(inputState.chunks),
+  };
   const player = state.entities.slots[0]!;
   let next = state;
 
@@ -425,7 +494,30 @@ export function stepTurn(state: WorldState, action: PlayerTurnAction): WorldStat
     case 'USE_ITEM': {
       const qty = state.inventory.items[action.itemId] ?? 0;
       const def = ITEMS_TABLE[action.itemId];
-      if (qty <= 0 || !def) return state;
+      if (qty <= 0 || !def || def.kind === 'material') return state;
+
+      if (def.kind === 'weapon' || def.kind === 'armor') {
+        const nextCultivator =
+          def.kind === 'weapon'
+            ? {
+                ...state.cultivator,
+                equippedWeaponId: def.id,
+                weaponDurability: def.maxDurability ?? 40,
+              }
+            : {
+                ...state.cultivator,
+                equippedArmorId: def.id,
+                armorDurability: def.maxDurability ?? 40,
+              };
+        next = appendChronicle(
+          {
+            ...state,
+            cultivator: nextCultivator,
+          },
+          { kind: 'info', message: `Equipped ${def.name}.` },
+        );
+        break;
+      }
 
       const items = { ...state.inventory.items, [action.itemId]: qty - 1 };
       const slots = [...state.entities.slots];
@@ -440,6 +532,10 @@ export function stepTurn(state: WorldState, action: PlayerTurnAction): WorldStat
       if (def.unlocksPracticeId && !practices.includes(def.unlocksPracticeId as CampPracticeId)) {
         practices = [...practices, def.unlocksPracticeId as CampPracticeId];
       }
+      let knownAbilities = state.cultivator.knownAbilities;
+      if (def.unlocksAbilityId && !knownAbilities.includes(def.unlocksAbilityId)) {
+        knownAbilities = [...knownAbilities, def.unlocksAbilityId];
+      }
 
       next = appendChronicle(
         {
@@ -447,6 +543,7 @@ export function stepTurn(state: WorldState, action: PlayerTurnAction): WorldStat
           camp: { ...state.camp, discoveredPractices: practices },
           cultivator: {
             ...state.cultivator,
+            knownAbilities,
             hunger: Math.min(
               state.cultivator.maxHunger,
               state.cultivator.hunger + (def.restoreHunger ?? 0),
@@ -459,7 +556,7 @@ export function stepTurn(state: WorldState, action: PlayerTurnAction): WorldStat
           kind: def.kind === 'scroll' ? 'discovery' : 'info',
           message:
             def.kind === 'scroll'
-              ? `Comprehended ${def.name} — new Camp Practice unlocked!`
+              ? `Comprehended ${def.name}!`
               : `Used ${def.name}.`,
         },
       );

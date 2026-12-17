@@ -33,8 +33,12 @@ export function Drawers({
   ];
 
   const handleExport = () => {
-    setImportError(null);
-    setSaveString(exportWorldString(world));
+    try {
+      setImportError(null);
+      setSaveString(exportWorldString(world));
+    } catch (err) {
+      setImportError(err instanceof Error ? err.message : 'Failed to export save');
+    }
   };
 
   const handleImport = () => {
@@ -136,13 +140,15 @@ export function Drawers({
                       </div>
                       {def && <div className="text-[11px] text-parchment-muted">{def.description}</div>}
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => onAction({ type: 'USE_ITEM', itemId })}
-                      className="rounded border border-jade/40 px-2 py-1 text-[11px] text-jade hover:border-jade"
-                    >
-                      Use
-                    </button>
+                    {def?.kind !== 'material' && (
+                      <button
+                        type="button"
+                        onClick={() => onAction({ type: 'USE_ITEM', itemId })}
+                        className="rounded border border-jade/40 px-2 py-1 text-[11px] text-jade hover:border-jade"
+                      >
+                        {def?.kind === 'weapon' || def?.kind === 'armor' ? 'Equip' : 'Use'}
+                      </button>
+                    )}
                   </div>
                 );
               })}

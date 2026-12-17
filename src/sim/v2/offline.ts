@@ -1,11 +1,13 @@
+import { isTerrainWalkable } from '../data/v2/surfaces';
 import {
   MAX_ENTITIES,
   despawnEntity,
+  getEntitySlotAt,
   spawnEntity,
 } from '../entities/entityTable';
 import { grantSkillXp } from '../entities/skills';
 import { nextUint32 } from '../rng';
-import { getOrCreateChunk, worldToChunk } from '../world/chunk';
+import { cloneChunksMap, getOrCreateChunk, worldToChunk } from '../world/chunk';
 import { computeVisibility } from '../world/los';
 import { stepWeather } from '../world/weather';
 import { validateWorldState } from './invariants';
@@ -24,7 +26,10 @@ export function stepWorldOffline(
   }
 
   const hours = Math.min(MAX_OFFLINE_HOURS, Math.floor(elapsedSeconds / SECONDS_PER_HOUR));
-  let current = state;
+  let current: WorldState = {
+    ...state,
+    chunks: cloneChunksMap(state.chunks),
+  };
   let eventsLogged = 0;
 
   // Anchor player at Sanctuary Camp during offline simulation
@@ -91,13 +96,13 @@ export function stepWorldOffline(
 
     let nextTable = { ...current.entities, slots };
 
-    // Recycle distant entities so EntityTable stays bounded
+    // Recycle distant or excess entities so EntityTable stays bounded
     if (nextTable.activeCount > 32) {
       for (let i = 1; i < MAX_ENTITIES; i++) {
         const e = nextTable.slots[i];
         if (!e) continue;
         const dist = Math.abs(e.wx - current.camp.wx) + Math.abs(e.wy - current.camp.wy);
-        if (dist > 48) {
+        if (dist > 20 || nextTable.activeCount > 64) {
           nextTable = despawnEntity(nextTable, i);
           if (nextTable.activeCount <= 24) break;
         }
@@ -156,22 +161,29 @@ export function stepWorldOffline(
         });
         eventsLogged++;
       } else if (nextChronicleState.entities.activeCount < MAX_ENTITIES - 4) {
-        const spawned = spawnEntity(nextChronicleState.entities, {
-          kind: eventRoll % 3 === 0 ? 'rogue_cultivator' : 'spirit_boar',
-          faction: eventRoll % 3 === 0 ? 'rogue' : 'beast',
-          wx: ex,
-          wy: ey,
-          hp: 36,
-          maxHp: 36,
-          qi: 10,
-          qiCap: 10,
-          stamina: 60,
-          maxStamina: 60,
-          atk: 7,
-          def: 2,
-          speed: 10,
-          ownerSlot: null,
-        });
+        const ePos = worldToChunk(ex, ey);
+        const eChunk = getOrCreateChunk(nextChronicleState.chunks, nextChronicleState.worldSeed, ePos.cx, ePos.cy);
+        const walkable = isTerrainWalkable(eChunk.terrain[ePos.idx]!);
+        const unoccupied = getEntitySlotAt(nextChronicleState.entities, ex, ey) === -1;
+        const spawned =
+          walkable && unoccupied
+            ? spawnEntity(nextChronicleState.entities, {
+                kind: eventRoll % 3 === 0 ? 'rogue_cultivator' : 'spirit_boar',
+                faction: eventRoll % 3 === 0 ? 'rogue' : 'beast',
+                wx: ex,
+                wy: ey,
+                hp: 36,
+                maxHp: 36,
+                qi: 10,
+                qiCap: 10,
+                stamina: 60,
+                maxStamina: 60,
+                atk: 7,
+                def: 2,
+                speed: 10,
+                ownerSlot: null,
+              })
+            : null;
         if (spawned) {
           nextChronicleState = {
             ...nextChronicleState,

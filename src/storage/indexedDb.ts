@@ -36,6 +36,8 @@ function getKey(db: IDBDatabase, key: string): Promise<unknown> {
     const req = tx.objectStore(STORE_NAME).get(key);
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error ?? new Error(`Failed reading key ${key}`));
+    tx.onerror = () => reject(tx.error ?? new Error(`Transaction error reading key ${key}`));
+    tx.onabort = () => reject(tx.error ?? new Error(`Transaction aborted reading key ${key}`));
   });
 }
 
@@ -45,6 +47,7 @@ function putKey(db: IDBDatabase, key: string, value: string): Promise<void> {
     tx.objectStore(STORE_NAME).put(value, key);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error ?? new Error(`Failed writing key ${key}`));
+    tx.onabort = () => reject(tx.error ?? new Error(`Transaction aborted writing key ${key}`));
   });
 }
 
@@ -87,6 +90,7 @@ async function performTransactionalSave(state: GameState): Promise<void> {
       store.put(serialized, PRIMARY_SAVE_KEY);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error ?? new Error('Transactional save promotion failed'));
+      tx.onabort = () => reject(tx.error ?? new Error('Transactional save promotion aborted'));
     });
   } finally {
     db.close();
@@ -178,6 +182,7 @@ async function performWorldSave(state: WorldState): Promise<void> {
       store.put(serialized, WORLD_PRIMARY_KEY);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error ?? new Error('World save promotion failed'));
+      tx.onabort = () => reject(tx.error ?? new Error('World save promotion aborted'));
     });
   } finally {
     db.close();
@@ -192,7 +197,7 @@ export function saveWorldTransactional(state: WorldState): Promise<void> {
 
 export async function loadWorldTransactional(): Promise<WorldState> {
   if (typeof indexedDB === 'undefined') {
-    return createInitialWorldState();
+    return createInitialWorldState(undefined, Date.now());
   }
   const db = await openSaveDb();
   try {
@@ -200,7 +205,7 @@ export async function loadWorldTransactional(): Promise<WorldState> {
     if (primary) return primary;
     const backup = tryParseAndMigrateWorld(await getKey(db, WORLD_BACKUP_KEY));
     if (backup) return backup;
-    return createInitialWorldState();
+    return createInitialWorldState(undefined, Date.now());
   } finally {
     db.close();
   }

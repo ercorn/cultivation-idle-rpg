@@ -161,3 +161,11 @@ export function cloneChunk(chunk: WorldChunk): WorldChunk {
     visibility: new Uint8Array(chunk.visibility),
   };
 }
+
+export function cloneChunksMap(chunks: Map<string, WorldChunk>): Map<string, WorldChunk> {
+  const next = new Map<string, WorldChunk>();
+  for (const [key, chunk] of chunks.entries()) {
+    next.set(key, cloneChunk(chunk));
+  }
+  return next;
+}

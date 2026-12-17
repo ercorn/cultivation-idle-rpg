@@ -64,17 +64,38 @@ export function applySurfaceReaction(
     };
   }
 
-  // Bounded BFS across connected tiles matching rule.existing
+  // Bounded BFS across connected tiles matching the reaction's target fuel surface
+  const chainTargetSurface: SurfaceIdValue =
+    rule.propagateKind === 'oil_detonation' ? SurfaceId.OilMiasma : rule.existing;
   const visited = new Set<string>();
   const queue: [number, number][] = [[wx, wy]];
   const affected: [number, number][] = [];
   visited.add(`${wx},${wy}`);
 
+  // Always ignite/transform the origin tile even if it was Fire + OilMiasma
+  originChunk.surface[originPos.idx] = rule.resultSurface;
+  originChunk.surfaceTtl[originPos.idx] = rule.resultTtl;
+  affected.push([wx, wy]);
+
+  for (const [dx, dy] of CARDINAL_DIRS) {
+    const nx = wx + dx;
+    const ny = wy + dy;
+    const key = `${nx},${ny}`;
+    if (visited.has(key)) continue;
+    visited.add(key);
+    const nPos = worldToChunk(nx, ny);
+    const nChunk = getOrCreateChunk(chunks, worldSeed, nPos.cx, nPos.cy);
+    if (nChunk.surface[nPos.idx] === chainTargetSurface) {
+      queue.push([nx, ny]);
+    }
+  }
+  queue.shift();
+
   while (queue.length > 0 && affected.length < MAX_REACTION_CHAIN) {
     const [cx, cy] = queue.shift()!;
     const pos = worldToChunk(cx, cy);
     const ch = getOrCreateChunk(chunks, worldSeed, pos.cx, pos.cy);
-    if (ch.surface[pos.idx] !== rule.existing) {
+    if (ch.surface[pos.idx] !== chainTargetSurface) {
       continue;
     }
 
@@ -90,7 +111,7 @@ export function applySurfaceReaction(
       visited.add(key);
       const nPos = worldToChunk(nx, ny);
       const nChunk = getOrCreateChunk(chunks, worldSeed, nPos.cx, nPos.cy);
-      if (nChunk.surface[nPos.idx] === rule.existing) {
+      if (nChunk.surface[nPos.idx] === chainTargetSurface) {
         queue.push([nx, ny]);
       }
     }

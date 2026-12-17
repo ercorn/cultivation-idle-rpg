@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { ABILITIES_TABLE } from '../sim/data/v2/abilities';
 import { GridCanvas } from './canvas/GridCanvas';
 import { ActionBar } from './components/ActionBar';
 import { Drawers } from './components/Drawers';
@@ -22,12 +23,22 @@ export function App() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
       const target = event.target as HTMLElement | null;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) {
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
         return;
       }
 
       switch (event.key) {
+        case 'Escape':
+          setArmedAbilityId(null);
+          break;
         case 'w':
         case 'W':
         case 'ArrowUp':
@@ -69,7 +80,19 @@ export function App() {
           const idx = Number(event.key) - 1;
           const abilityId = world.cultivator.knownAbilities[idx];
           if (abilityId) {
-            setArmedAbilityId((prev) => (prev === abilityId ? null : abilityId));
+            const def = ABILITIES_TABLE[abilityId];
+            if (def && def.range === 0) {
+              const p = world.entities.slots[0]!;
+              setArmedAbilityId(null);
+              dispatchAction({
+                type: 'USE_ABILITY',
+                abilityId,
+                targetWx: p.wx,
+                targetWy: p.wy,
+              });
+            } else {
+              setArmedAbilityId((prev) => (prev === abilityId ? null : abilityId));
+            }
           }
           break;
         }
@@ -78,7 +101,7 @@ export function App() {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [dispatchAction, setArmedAbilityId, world.cultivator.knownAbilities]);
+  }, [dispatchAction, setArmedAbilityId, world.cultivator.knownAbilities, world.entities.slots]);
 
   return (
     <div className="flex min-h-screen flex-col bg-obsidian text-parchment">
