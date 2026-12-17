@@ -1,6 +1,8 @@
 import { validateGameState } from '../sim/invariants';
 import { migrateState } from '../sim/migrate';
 import { createInitialState, type GameState } from '../sim/state';
+import { migrateWorldState, serializeWorldState } from '../sim/v2/migrate';
+import { createInitialWorldState, type WorldState } from '../sim/v2/state';
 
 const DB_NAME = 'cultivation_idle_db';
 const DB_VERSION = 1;
@@ -9,6 +11,10 @@ const STORE_NAME = 'saves';
 export const PRIMARY_SAVE_KEY = 'cultivation_save_primary';
 export const STAGING_SAVE_KEY = 'cultivation_save_staging';
 export const BACKUP_SAVE_KEY = 'cultivation_save_backup';
+
+export const WORLD_PRIMARY_KEY = 'cultivation_v2_primary';
+export const WORLD_STAGING_KEY = 'cultivation_v2_staging';
+export const WORLD_BACKUP_KEY = 'cultivation_v2_backup';
 
 function openSaveDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -30,6 +36,8 @@ function getKey(db: IDBDatabase, key: string): Promise<unknown> {
     const req = tx.objectStore(STORE_NAME).get(key);
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error ?? new Error(`Failed reading key ${key}`));
+    tx.onerror = () => reject(tx.error ?? new Error(`Transaction error reading key ${key}`));
+    tx.onabort = () => reject(tx.error ?? new Error(`Transaction aborted reading key ${key}`));
   });
 }
 
@@ -39,6 +47,7 @@ function putKey(db: IDBDatabase, key: string, value: string): Promise<void> {
     tx.objectStore(STORE_NAME).put(value, key);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error ?? new Error(`Failed writing key ${key}`));
+    tx.onabort = () => reject(tx.error ?? new Error(`Transaction aborted writing key ${key}`));
   });
 }
 
@@ -81,6 +90,7 @@ async function performTransactionalSave(state: GameState): Promise<void> {
       store.put(serialized, PRIMARY_SAVE_KEY);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error ?? new Error('Transactional save promotion failed'));
+      tx.onabort = () => reject(tx.error ?? new Error('Transactional save promotion aborted'));
     });
   } finally {
     db.close();
@@ -136,6 +146,66 @@ export async function clearSaveDbForTest(): Promise<void> {
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error ?? new Error('Failed clearing save store'));
     });
+  } finally {
+    db.close();
+  }
+}
+
+function tryParseAndMigrateWorld(raw: unknown): WorldState | null {
+  if (typeof raw !== 'string') return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return migrateWorldState(parsed);
+  } catch {
+    return null;
+  }
+}
+
+async function performWorldSave(state: WorldState): Promise<void> {
+  const serialized = JSON.stringify(serializeWorldState(state));
+  const db = await openSaveDb();
+  try {
+    await putKey(db, WORLD_STAGING_KEY, serialized);
+    const stagedRaw = await getKey(db, WORLD_STAGING_KEY);
+    if (!tryParseAndMigrateWorld(stagedRaw)) {
+      throw new Error('World staging verification failed');
+    }
+
+    const existingPrimary = await getKey(db, WORLD_PRIMARY_KEY);
+    const existingValid = tryParseAndMigrateWorld(existingPrimary);
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      if (existingValid && typeof existingPrimary === 'string') {
+        store.put(existingPrimary, WORLD_BACKUP_KEY);
+      }
+      store.put(serialized, WORLD_PRIMARY_KEY);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error('World save promotion failed'));
+      tx.onabort = () => reject(tx.error ?? new Error('World save promotion aborted'));
+    });
+  } finally {
+    db.close();
+  }
+}
+
+export function saveWorldTransactional(state: WorldState): Promise<void> {
+  const run = saveQueue.catch(() => undefined).then(() => performWorldSave(state));
+  saveQueue = run.catch(() => undefined);
+  return run;
+}
+
+export async function loadWorldTransactional(): Promise<WorldState> {
+  if (typeof indexedDB === 'undefined') {
+    return createInitialWorldState(undefined, Date.now());
+  }
+  const db = await openSaveDb();
+  try {
+    const primary = tryParseAndMigrateWorld(await getKey(db, WORLD_PRIMARY_KEY));
+    if (primary) return primary;
+    const backup = tryParseAndMigrateWorld(await getKey(db, WORLD_BACKUP_KEY));
+    if (backup) return backup;
+    return createInitialWorldState(undefined, Date.now());
   } finally {
     db.close();
   }

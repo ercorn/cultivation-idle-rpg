@@ -1,0 +1,103 @@
+import { REALMS_V2 } from '../data/v2/realms';
+import { PRACTICE_DEFS, PROTO_SKILLS, type ProtoSkillId } from '../data/v2/skills';
+import { MAX_ENTITIES } from '../entities/entityTable';
+import { assertSim } from '../invariants';
+import { assertFiniteNonNegative } from '../invariantsHelpers';
+import { CHUNK_TILES } from '../world/chunk';
+import { MAX_CHRONICLE_ENTRIES, type WorldState } from './state';
+
+export function validateWorldState(state: WorldState): void {
+  assertSim(state.version === 2, 'invalid v2 version');
+  assertSim(Number.isInteger(state.worldSeed) && state.worldSeed > 0, 'worldSeed must be > 0');
+  assertSim(Number.isInteger(state.rngState) && state.rngState > 0, 'rngState must be > 0');
+  assertFiniteNonNegative(state.worldTick, 'worldTick');
+  assertFiniteNonNegative(state.lastSavedAtMs, 'lastSavedAtMs');
+
+  // Turn economy
+  assertFiniteNonNegative(state.turnEconomy.movePoints, 'turnEconomy.movePoints');
+  assertSim(
+    Number.isInteger(state.turnEconomy.maxMovePoints) && state.turnEconomy.maxMovePoints > 0,
+    'turnEconomy.maxMovePoints must be > 0',
+  );
+  assertSim(typeof state.turnEconomy.hasAction === 'boolean', 'turnEconomy.hasAction must be boolean');
+  assertSim(typeof state.turnEconomy.hasSwift === 'boolean', 'turnEconomy.hasSwift must be boolean');
+
+  // Camp
+  assertSim(Number.isInteger(state.camp.wx) && Number.isInteger(state.camp.wy), 'camp coords must be integers');
+  assertSim(state.camp.practiceId in PRACTICE_DEFS, 'invalid camp practiceId');
+  assertSim(
+    Array.isArray(state.camp.discoveredPractices) &&
+      state.camp.discoveredPractices.every((p) => p in PRACTICE_DEFS),
+    'invalid discoveredPractices',
+  );
+
+  // Cultivator
+  const c = state.cultivator;
+  assertFiniteNonNegative(c.ageYears, 'ageYears');
+  assertSim(Number.isFinite(c.lifespanYears) && c.lifespanYears > 0, 'lifespanYears must be > 0');
+  assertSim(c.ageYears <= c.lifespanYears + 1e-6, 'ageYears cannot exceed lifespanYears');
+  assertSim(
+    Number.isInteger(c.realmIndex) && c.realmIndex >= 0 && c.realmIndex < REALMS_V2.length,
+    'realmIndex out of bounds',
+  );
+  assertFiniteNonNegative(c.comprehension, 'comprehension');
+  assertSim(Number.isFinite(c.comprehensionCap) && c.comprehensionCap > 0, 'comprehensionCap must be > 0');
+  assertSim(c.comprehension <= c.comprehensionCap + 1e-6, 'comprehension exceeds cap');
+  assertSim(Number.isFinite(c.instability) && c.instability >= 0 && c.instability <= 100, 'instability out of [0,100]');
+  assertFiniteNonNegative(c.hunger, 'hunger');
+  assertSim(Number.isFinite(c.maxHunger) && c.maxHunger > 0, 'maxHunger must be > 0');
+  assertSim(c.hunger <= c.maxHunger + 1e-6, 'hunger exceeds maxHunger');
+  assertFiniteNonNegative(c.weaponDurability, 'weaponDurability');
+  assertFiniteNonNegative(c.armorDurability, 'armorDurability');
+  assertSim(Array.isArray(c.knownAbilities), 'knownAbilities must be array');
+
+  // ProtoSkills
+  for (const id of Object.keys(PROTO_SKILLS) as ProtoSkillId[]) {
+    const sk = state.protoSkills[id];
+    assertSim(sk !== undefined && sk !== null, `missing protoSkill ${id}`);
+    assertSim(Number.isInteger(sk.rank) && sk.rank >= 0, `invalid rank for ${id}`);
+    assertFiniteNonNegative(sk.xp, `invalid xp for ${id}`);
+  }
+
+  // Entities
+  assertSim(Array.isArray(state.entities.slots) && state.entities.slots.length === MAX_ENTITIES, 'entity slots length mismatch');
+  assertSim(Number.isInteger(state.entities.nextId) && state.entities.nextId >= 1, 'entities.nextId invalid');
+  const player = state.entities.slots[0];
+  assertSim(player !== null && player !== undefined, 'player slot 0 missing');
+
+  let counted = 0;
+  for (let i = 0; i < MAX_ENTITIES; i++) {
+    const slot = state.entities.slots[i];
+    if (!slot) continue;
+    counted++;
+    assertSim(Number.isInteger(slot.wx) && Number.isInteger(slot.wy), `entity[${i}] coords must be integers`);
+    assertSim(Number.isFinite(slot.maxHp) && slot.maxHp > 0, `entity[${i}].maxHp must be > 0`);
+    assertFiniteNonNegative(slot.hp, `entity[${i}].hp`);
+    assertSim(slot.hp <= slot.maxHp + 1e-6, `entity[${i}].hp exceeds maxHp`);
+    assertFiniteNonNegative(slot.qiCap, `entity[${i}].qiCap`);
+    assertFiniteNonNegative(slot.qi, `entity[${i}].qi`);
+    assertSim(slot.qi <= slot.qiCap + 1e-6, `entity[${i}].qi exceeds qiCap`);
+    assertSim(Number.isFinite(slot.maxStamina) && slot.maxStamina > 0, `entity[${i}].maxStamina must be > 0`);
+    assertFiniteNonNegative(slot.stamina, `entity[${i}].stamina`);
+    assertSim(slot.stamina <= slot.maxStamina + 1e-6, `entity[${i}].stamina exceeds maxStamina`);
+    assertFiniteNonNegative(slot.atk, `entity[${i}].atk`);
+    assertFiniteNonNegative(slot.def, `entity[${i}].def`);
+    assertFiniteNonNegative(slot.speed, `entity[${i}].speed`);
+  }
+  assertSim(state.entities.activeCount === counted, 'entities.activeCount mismatch');
+
+  // Chunks & Weather
+  assertSim(Number.isFinite(state.weather.temperatureC), 'weather.temperatureC invalid');
+  assertSim(Number.isFinite(state.weather.moisture), 'weather.moisture invalid');
+  assertSim(Array.isArray(state.dirtyChunkKeys), 'dirtyChunkKeys must be array');
+  for (const [k, ch] of state.chunks.entries()) {
+    assertSim(Number.isInteger(ch.cx) && Number.isInteger(ch.cy), `chunk ${k} coords invalid`);
+    assertSim(ch.terrain.length === CHUNK_TILES && ch.surface.length === CHUNK_TILES, `chunk ${k} buffer length invalid`);
+  }
+
+  assertFiniteNonNegative(state.inventory.spiritStones, 'spiritStones');
+  for (const [id, qty] of Object.entries(state.inventory.items)) {
+    assertSim(Number.isInteger(qty) && qty >= 0, `item ${id} invalid qty`);
+  }
+  assertSim(Array.isArray(state.chronicle) && state.chronicle.length <= MAX_CHRONICLE_ENTRIES, 'chronicle exceeds max entries');
+}

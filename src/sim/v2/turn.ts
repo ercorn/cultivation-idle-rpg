@@ -1,0 +1,619 @@
+import { ABILITIES_TABLE } from '../data/v2/abilities';
+import { ITEMS_TABLE } from '../data/v2/items';
+import { type CampPracticeId } from '../data/v2/skills';
+import { SurfaceId, isTerrainWalkable } from '../data/v2/surfaces';
+import {
+  MAX_ENTITIES,
+  despawnEntity,
+  getEntitySlotAt,
+  type EntitySlot,
+} from '../entities/entityTable';
+import { getEfficiencyPct, grantSkillXp } from '../entities/skills';
+import { nextUint32 } from '../rng';
+import { chunkKey, cloneChunksMap, getOrCreateChunk, worldToChunk } from '../world/chunk';
+import { computeVisibility } from '../world/los';
+import { applySurfaceReaction, tickChunkSurfaces } from '../world/surfaces';
+import { validateWorldState } from './invariants';
+import { appendChronicle, markChunkDirty, type WorldState } from './state';
+
+export type PlayerTurnAction =
+  | { type: 'MOVE'; dx: -1 | 0 | 1; dy: -1 | 0 | 1 }
+  | { type: 'USE_ABILITY'; abilityId: string; targetWx: number; targetWy: number }
+  | { type: 'USE_ITEM'; itemId: string }
+  | { type: 'FORAGE_TILE' }
+  | { type: 'SET_CAMP_PRACTICE'; practiceId: CampPracticeId }
+  | { type: 'SET_CAMP_HERE' }
+  | { type: 'END_TURN' };
+
+function computePlayerAtk(state: WorldState): number {
+  const player = state.entities.slots[0]!;
+  const eff = getEfficiencyPct(player.stamina, player.maxStamina, state.protoSkills.famine.rank) / 100;
+  const weaponDef = state.cultivator.equippedWeaponId
+    ? ITEMS_TABLE[state.cultivator.equippedWeaponId]
+    : undefined;
+  const weaponBonus =
+    weaponDef && state.cultivator.weaponDurability > 0 ? (weaponDef.atkBonus ?? 0) : 0;
+  const skillBonus =
+    state.cultivator.equippedWeaponId && state.cultivator.weaponDurability > 0
+      ? state.protoSkills.blade.rank
+      : state.protoSkills.unarmed.rank;
+  return Math.max(1, Math.round((player.atk + weaponBonus + skillBonus) * eff));
+}
+
+function computePlayerDef(state: WorldState): number {
+  const player = state.entities.slots[0]!;
+  const armorDef = state.cultivator.equippedArmorId
+    ? ITEMS_TABLE[state.cultivator.equippedArmorId]
+    : undefined;
+  const armorBonus =
+    armorDef && state.cultivator.armorDurability > 0 ? (armorDef.defBonus ?? 0) : 0;
+  return player.def + armorBonus;
+}
+
+function runEnemyTurns(state: WorldState): WorldState {
+  let current = state;
+  let slots = [...current.entities.slots];
+  let player = slots[0]!;
+  const playerDef = computePlayerDef(current);
+
+  for (let i = 1; i < MAX_ENTITIES; i++) {
+    const enemy = slots[i];
+    if (!enemy || enemy.hp <= 0 || enemy.faction === 'summon') continue;
+
+    const dx = player.wx - enemy.wx;
+    const dy = player.wy - enemy.wy;
+    const dist = Math.abs(dx) + Math.abs(dy);
+
+    if (dist <= 1) {
+      const dmg = Math.max(1, enemy.atk - Math.floor(playerDef * 0.5));
+      const nextHp = Math.max(0, player.hp - dmg);
+      player = { ...player, hp: nextHp };
+      slots[0] = player;
+      slots[i] = {
+        ...enemy,
+        intent: {
+          kind: 'attack',
+          targetWx: player.wx,
+          targetWy: player.wy,
+          label: `Strike (${dmg} dmg)`,
+        },
+      };
+      current = appendChronicle(current, {
+        kind: 'combat',
+        message: `${enemy.kind} strikes you for ${dmg} dmg.`,
+        wx: enemy.wx,
+        wy: enemy.wy,
+      });
+    } else if (dist <= 8) {
+      const stepX = dx === 0 ? 0 : dx > 0 ? 1 : -1;
+      const stepY = dy === 0 ? 0 : dy > 0 ? 1 : -1;
+      const candX = Math.abs(dx) >= Math.abs(dy) ? enemy.wx + stepX : enemy.wx;
+      const candY = Math.abs(dx) >= Math.abs(dy) ? enemy.wy : enemy.wy + stepY;
+      const pos = worldToChunk(candX, candY);
+      const ch = getOrCreateChunk(current.chunks, current.worldSeed, pos.cx, pos.cy);
+      const walkable = isTerrainWalkable(ch.terrain[pos.idx]!);
+      const occupied = getEntitySlotAt({ ...current.entities, slots }, candX, candY) !== -1;
+
+      if (walkable && !occupied) {
+        slots[i] = {
+          ...enemy,
+          wx: candX,
+          wy: candY,
+          intent: {
+            kind: Math.abs(player.wx - candX) + Math.abs(player.wy - candY) <= 1 ? 'attack' : 'move',
+            targetWx: player.wx,
+            targetWy: player.wy,
+            label: 'Closing in',
+          },
+        };
+      }
+    }
+  }
+
+  current = {
+    ...current,
+    entities: { ...current.entities, slots },
+  };
+
+  // Defeat setback: return to Sanctuary Camp with HP 1, +5y age
+  if (player.hp <= 0) {
+    let recoveredTable = { ...current.entities, slots: [...current.entities.slots] };
+    const campOccupant = getEntitySlotAt(recoveredTable, current.camp.wx, current.camp.wy);
+    if (campOccupant > 0) {
+      const occ = recoveredTable.slots[campOccupant]!;
+      let moved = false;
+      for (const [odx, ody] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ] as const) {
+        const nx = current.camp.wx + odx;
+        const ny = current.camp.wy + ody;
+        const nPos = worldToChunk(nx, ny);
+        const nChunk = getOrCreateChunk(current.chunks, current.worldSeed, nPos.cx, nPos.cy);
+        if (isTerrainWalkable(nChunk.terrain[nPos.idx]!) && getEntitySlotAt(recoveredTable, nx, ny) === -1) {
+          recoveredTable.slots[campOccupant] = { ...occ, wx: nx, wy: ny };
+          moved = true;
+          break;
+        }
+      }
+      if (!moved) {
+        recoveredTable = despawnEntity(recoveredTable, campOccupant);
+      }
+    }
+    const recoveredSlots = [...recoveredTable.slots];
+    recoveredSlots[0] = {
+      ...player,
+      wx: current.camp.wx,
+      wy: current.camp.wy,
+      hp: 1,
+      stamina: Math.max(10, player.stamina),
+    };
+    const nextAge = Math.min(current.cultivator.lifespanYears, current.cultivator.ageYears + 5);
+    current = appendChronicle(
+      {
+        ...current,
+        cultivator: {
+          ...current.cultivator,
+          ageYears: nextAge,
+          instability: Math.min(100, current.cultivator.instability + 15),
+        },
+        entities: { ...recoveredTable, slots: recoveredSlots },
+      },
+      {
+        kind: 'warning',
+        message: 'Critically wounded! You crawled back to Sanctuary Camp (+5y age).',
+        wx: current.camp.wx,
+        wy: current.camp.wy,
+      },
+    );
+    computeVisibility(current.chunks, current.worldSeed, current.camp.wx, current.camp.wy, 7);
+  }
+
+  return current;
+}
+
+function advanceTurnClock(state: WorldState): WorldState {
+  tickChunkSurfaces(state.chunks);
+  const afterEnemies = runEnemyTurns(state);
+  const player = afterEnemies.entities.slots[0]!;
+  const hungerNext = Math.max(0, afterEnemies.cultivator.hunger - 0.5);
+  const staminaRegen = hungerNext > 15 ? 8 : 3;
+  const slots = [...afterEnemies.entities.slots];
+  slots[0] = {
+    ...player,
+    stamina: Math.min(player.maxStamina, player.stamina + staminaRegen),
+  };
+
+  return {
+    ...afterEnemies,
+    worldTick: afterEnemies.worldTick + 1,
+    turnEconomy: {
+      movePoints: afterEnemies.turnEconomy.maxMovePoints,
+      maxMovePoints: afterEnemies.turnEconomy.maxMovePoints,
+      hasAction: true,
+      hasSwift: true,
+    },
+    cultivator: {
+      ...afterEnemies.cultivator,
+      hunger: hungerNext,
+    },
+    entities: { ...afterEnemies.entities, slots },
+  };
+}
+
+function applyStrike(
+  state: WorldState,
+  abilityId: string,
+  targetWx: number,
+  targetWy: number,
+): WorldState {
+  const def = ABILITIES_TABLE[abilityId];
+  if (!def || !state.cultivator.knownAbilities.includes(abilityId)) {
+    return state;
+  }
+
+  if (def.slot === 'action' && !state.turnEconomy.hasAction) {
+    return appendChronicle(state, { kind: 'warning', message: 'No Main Action remaining this turn.' });
+  }
+  if (def.slot === 'swift' && !state.turnEconomy.hasSwift) {
+    return appendChronicle(state, { kind: 'warning', message: 'No Swift Action remaining this turn.' });
+  }
+
+  const player = state.entities.slots[0]!;
+  const dist = Math.max(Math.abs(targetWx - player.wx), Math.abs(targetWy - player.wy));
+  const pPos = worldToChunk(player.wx, player.wy);
+  const tPos = worldToChunk(targetWx, targetWy);
+  const pChunk = getOrCreateChunk(state.chunks, state.worldSeed, pPos.cx, pPos.cy);
+  const tChunk = getOrCreateChunk(state.chunks, state.worldSeed, tPos.cx, tPos.cy);
+  const pElev = pChunk.elevation[pPos.idx]!;
+  const tElev = tChunk.elevation[tPos.idx]!;
+  const effectiveRange = def.range + (pElev > tElev ? 1 : 0);
+
+  if (dist > effectiveRange) {
+    return appendChronicle(state, { kind: 'warning', message: 'Target is out of range.' });
+  }
+  if (player.qi < def.qiCost) {
+    return appendChronicle(state, { kind: 'warning', message: 'Insufficient Qi.' });
+  }
+
+  // Handle Swift Sidestep movement
+  if (abilityId === 'quick_step') {
+    if (!isTerrainWalkable(tChunk.terrain[tPos.idx]!) || getEntitySlotAt(state.entities, targetWx, targetWy) !== -1) {
+      return state;
+    }
+    const slots = [...state.entities.slots];
+    slots[0] = {
+      ...player,
+      wx: targetWx,
+      wy: targetWy,
+      stamina: Math.max(0, player.stamina - def.staminaCost),
+    };
+    let next: WorldState = {
+      ...state,
+      turnEconomy: { ...state.turnEconomy, hasSwift: false },
+      entities: { ...state.entities, slots },
+      dirtyChunkKeys: markChunkDirty(state.dirtyChunkKeys, chunkKey(tPos.cx, tPos.cy)),
+    };
+    computeVisibility(next.chunks, next.worldSeed, targetWx, targetWy, 7);
+    validateWorldState(next);
+    return next;
+  }
+
+  let next = state;
+  let dirty = next.dirtyChunkKeys;
+  let reactionBurst = 0;
+  let affectedCoords: [number, number][] = [];
+
+  if (def.createsSurface !== SurfaceId.None) {
+    const react = applySurfaceReaction(
+      next.chunks,
+      next.worldSeed,
+      targetWx,
+      targetWy,
+      def.createsSurface,
+      next.entities,
+      def.surfaceTtl,
+    );
+    reactionBurst = react.burstDamage;
+    affectedCoords = react.affectedCoords;
+    for (const [ax, ay] of react.affectedCoords) {
+      const aPos = worldToChunk(ax, ay);
+      dirty = markChunkDirty(dirty, chunkKey(aPos.cx, aPos.cy));
+    }
+    if (react.label) {
+      next = appendChronicle(next, {
+        kind: 'combat',
+        message: `${react.label}!`,
+        wx: targetWx,
+        wy: targetWy,
+      });
+    }
+  }
+
+  const targetSlot = getEntitySlotAt(next.entities, targetWx, targetWy);
+  let slots = [...next.entities.slots];
+  let nextEntities = next.entities;
+  let nextWeaponDp = next.cultivator.weaponDurability;
+  let nextSkills = next.protoSkills;
+
+  // Apply chain burst damage to entities standing on chained reaction tiles (excluding direct target handled below)
+  if (reactionBurst > 0 && affectedCoords.length > 0) {
+    for (const [ax, ay] of affectedCoords) {
+      if (ax === targetWx && ay === targetWy && targetSlot > 0) continue;
+      const chainSlot = getEntitySlotAt({ ...nextEntities, slots }, ax, ay);
+      if (chainSlot <= 0) continue;
+      const victim = slots[chainSlot]!;
+      const rem = Math.max(0, victim.hp - reactionBurst);
+      if (rem === 0) {
+        nextEntities = despawnEntity({ ...nextEntities, slots }, chainSlot);
+        slots = nextEntities.slots;
+        const items = { ...next.inventory.items };
+        items.beast_core = (items.beast_core ?? 0) + 1;
+        next = {
+          ...next,
+          inventory: {
+            ...next.inventory,
+            spiritStones: next.inventory.spiritStones + 4,
+            items,
+          },
+        };
+        next = appendChronicle(next, {
+          kind: 'combat',
+          message: `Chain reaction defeated ${victim.kind} (+4 Stones, +1 Beast Core).`,
+          wx: ax,
+          wy: ay,
+        });
+      } else {
+        slots = [...slots];
+        slots[chainSlot] = { ...victim, hp: rem };
+      }
+    }
+  }
+
+  if (targetSlot > 0) {
+    let target = slots[targetSlot]!;
+    const baseAtk = computePlayerAtk(next);
+    const highGroundMult = pElev > tElev ? 1.2 : 1.0;
+    let dmg = Math.max(1, Math.round(baseAtk * def.powerMult * highGroundMult) - target.def) + reactionBurst;
+
+    // Knockback check
+    if (def.knockback > 0) {
+      const kdx = Math.sign(targetWx - player.wx);
+      const kdy = Math.sign(targetWy - player.wy);
+      const kx = target.wx + kdx * def.knockback;
+      const ky = target.wy + kdy * def.knockback;
+      const kPos = worldToChunk(kx, ky);
+      const kChunk = getOrCreateChunk(next.chunks, next.worldSeed, kPos.cx, kPos.cy);
+      if (!isTerrainWalkable(kChunk.terrain[kPos.idx]!)) {
+        dmg += 6; // Wall slam bonus
+        next = appendChronicle(next, {
+          kind: 'combat',
+          message: `Slammed ${target.kind} into obstacle (+6 impact dmg)!`,
+          wx: target.wx,
+          wy: target.wy,
+        });
+      } else if (getEntitySlotAt(nextEntities, kx, ky) === -1) {
+        target = { ...target, wx: kx, wy: ky };
+      }
+    }
+
+    const remainingHp = Math.max(0, target.hp - dmg);
+    const usedBlade = nextWeaponDp > 0 && def.powerMult > 0;
+    if (usedBlade) {
+      nextWeaponDp = Math.max(0, nextWeaponDp - 1);
+    }
+    nextSkills = grantSkillXp(
+      nextSkills,
+      usedBlade ? 'blade' : 'unarmed',
+      4,
+    ).skills;
+
+    if (remainingHp === 0) {
+      nextEntities = despawnEntity({ ...nextEntities, slots }, targetSlot);
+      slots = nextEntities.slots;
+      const items = { ...next.inventory.items };
+      items.beast_core = (items.beast_core ?? 0) + 1;
+      next = {
+        ...next,
+        inventory: {
+          ...next.inventory,
+          spiritStones: next.inventory.spiritStones + 4,
+          items,
+        },
+      };
+      next = appendChronicle(next, {
+        kind: 'combat',
+        message: `Defeated ${target.kind} (+4 Stones, +1 Beast Core).`,
+        wx: targetWx,
+        wy: targetWy,
+      });
+    } else {
+      slots = [...slots];
+      slots[targetSlot] = { ...target, hp: remainingHp };
+      next = appendChronicle(next, {
+        kind: 'combat',
+        message: `${def.name} hits ${target.kind} for ${dmg} dmg.`,
+        wx: targetWx,
+        wy: targetWy,
+      });
+    }
+  }
+
+  if (player.stamina <= 15) {
+    nextSkills = grantSkillXp(nextSkills, 'famine', 3).skills;
+  }
+
+  const nextSlots = [...slots];
+  nextSlots[0] = {
+    ...nextSlots[0]!,
+    stamina: Math.max(0, nextSlots[0]!.stamina - def.staminaCost),
+    qi: Math.max(0, nextSlots[0]!.qi - def.qiCost),
+  };
+
+  next = {
+    ...next,
+    turnEconomy: {
+      ...next.turnEconomy,
+      hasAction: def.slot === 'action' ? false : next.turnEconomy.hasAction,
+      hasSwift: def.slot === 'swift' ? false : next.turnEconomy.hasSwift,
+    },
+    cultivator: {
+      ...next.cultivator,
+      weaponDurability: nextWeaponDp,
+    },
+    protoSkills: nextSkills,
+    entities: { ...nextEntities, slots: nextSlots },
+    dirtyChunkKeys: dirty,
+  };
+
+  validateWorldState(next);
+  return next;
+}
+
+export function stepTurn(inputState: WorldState, action: PlayerTurnAction): WorldState {
+  const state: WorldState = {
+    ...inputState,
+    chunks: cloneChunksMap(inputState.chunks),
+  };
+  const player = state.entities.slots[0]!;
+  let next = state;
+
+  switch (action.type) {
+    case 'MOVE': {
+      const tx = player.wx + action.dx;
+      const ty = player.wy + action.dy;
+      const occupant = getEntitySlotAt(state.entities, tx, ty);
+      if (occupant > 0) {
+        return applyStrike(state, 'basic_strike', tx, ty);
+      }
+      if (state.turnEconomy.movePoints <= 0) {
+        return appendChronicle(state, { kind: 'warning', message: 'Out of Movement this turn; End Turn.' });
+      }
+      const tPos = worldToChunk(tx, ty);
+      const tChunk = getOrCreateChunk(state.chunks, state.worldSeed, tPos.cx, tPos.cy);
+      if (!isTerrainWalkable(tChunk.terrain[tPos.idx]!)) {
+        return state;
+      }
+
+      const walkDiscount = Math.max(0.5, 1 - state.protoSkills.walking.rank * 0.02);
+      const stamCost = Math.max(1, Math.round(4 * walkDiscount));
+      const slots = [...state.entities.slots];
+      slots[0] = {
+        ...player,
+        wx: tx,
+        wy: ty,
+        stamina: Math.max(0, player.stamina - stamCost),
+      };
+      let skills = grantSkillXp(state.protoSkills, 'walking', 3).skills;
+      if (player.stamina <= 15) {
+        skills = grantSkillXp(skills, 'famine', 2).skills;
+      }
+      if (tChunk.surface[tPos.idx] === SurfaceId.SpiritWater) {
+        skills = grantSkillXp(skills, 'rain_endurance', 2).skills;
+      }
+
+      next = {
+        ...state,
+        turnEconomy: {
+          ...state.turnEconomy,
+          movePoints: state.turnEconomy.movePoints - 1,
+        },
+        protoSkills: skills,
+        entities: { ...state.entities, slots },
+        dirtyChunkKeys: markChunkDirty(state.dirtyChunkKeys, chunkKey(tPos.cx, tPos.cy)),
+      };
+      computeVisibility(next.chunks, next.worldSeed, tx, ty, 7);
+      break;
+    }
+
+    case 'USE_ABILITY':
+      return applyStrike(state, action.abilityId, action.targetWx, action.targetWy);
+
+    case 'USE_ITEM': {
+      const qty = state.inventory.items[action.itemId] ?? 0;
+      const def = ITEMS_TABLE[action.itemId];
+      if (qty <= 0 || !def || def.kind === 'material') return state;
+
+      if (def.kind === 'weapon' || def.kind === 'armor') {
+        const nextCultivator =
+          def.kind === 'weapon'
+            ? {
+                ...state.cultivator,
+                equippedWeaponId: def.id,
+                weaponDurability: def.maxDurability ?? 40,
+              }
+            : {
+                ...state.cultivator,
+                equippedArmorId: def.id,
+                armorDurability: def.maxDurability ?? 40,
+              };
+        next = appendChronicle(
+          {
+            ...state,
+            cultivator: nextCultivator,
+          },
+          { kind: 'info', message: `Equipped ${def.name}.` },
+        );
+        break;
+      }
+
+      const items = { ...state.inventory.items, [action.itemId]: qty - 1 };
+      const slots = [...state.entities.slots];
+      let nextPlayer: EntitySlot = {
+        ...player,
+        hp: Math.min(player.maxHp, player.hp + (def.healHp ?? 0)),
+        stamina: Math.min(player.maxStamina, player.stamina + (def.restoreStamina ?? 0)),
+      };
+      slots[0] = nextPlayer;
+
+      let practices = state.camp.discoveredPractices;
+      if (def.unlocksPracticeId && !practices.includes(def.unlocksPracticeId as CampPracticeId)) {
+        practices = [...practices, def.unlocksPracticeId as CampPracticeId];
+      }
+      let knownAbilities = state.cultivator.knownAbilities;
+      if (def.unlocksAbilityId && !knownAbilities.includes(def.unlocksAbilityId)) {
+        knownAbilities = [...knownAbilities, def.unlocksAbilityId];
+      }
+
+      next = appendChronicle(
+        {
+          ...state,
+          camp: { ...state.camp, discoveredPractices: practices },
+          cultivator: {
+            ...state.cultivator,
+            knownAbilities,
+            hunger: Math.min(
+              state.cultivator.maxHunger,
+              state.cultivator.hunger + (def.restoreHunger ?? 0),
+            ),
+          },
+          inventory: { ...state.inventory, items },
+          entities: { ...state.entities, slots },
+        },
+        {
+          kind: def.kind === 'scroll' ? 'discovery' : 'info',
+          message:
+            def.kind === 'scroll'
+              ? `Comprehended ${def.name}!`
+              : `Used ${def.name}.`,
+        },
+      );
+      break;
+    }
+
+    case 'FORAGE_TILE': {
+      if (!state.turnEconomy.hasAction) {
+        return appendChronicle(state, { kind: 'warning', message: 'No Main Action left.' });
+      }
+      const [nextRng, roll] = nextUint32(state.rngState);
+      const itemId = roll % 2 === 0 ? 'wild_fruit' : 'spirit_herb';
+      const items = {
+        ...state.inventory.items,
+        [itemId]: (state.inventory.items[itemId] ?? 0) + 1,
+      };
+      const skills = grantSkillXp(state.protoSkills, 'foraging', 4).skills;
+      next = appendChronicle(
+        {
+          ...state,
+          rngState: nextRng,
+          turnEconomy: { ...state.turnEconomy, hasAction: false },
+          protoSkills: skills,
+          inventory: { ...state.inventory, items },
+        },
+        { kind: 'info', message: `Foraged 1x ${ITEMS_TABLE[itemId]?.name ?? itemId}.` },
+      );
+      break;
+    }
+
+    case 'SET_CAMP_PRACTICE': {
+      if (!state.camp.discoveredPractices.includes(action.practiceId)) {
+        return state;
+      }
+      next = {
+        ...state,
+        camp: { ...state.camp, practiceId: action.practiceId },
+      };
+      break;
+    }
+
+    case 'SET_CAMP_HERE': {
+      next = appendChronicle(
+        {
+          ...state,
+          camp: { ...state.camp, wx: player.wx, wy: player.wy },
+        },
+        { kind: 'info', message: `Moved Sanctuary Camp to (${player.wx}, ${player.wy}).`, wx: player.wx, wy: player.wy },
+      );
+      break;
+    }
+
+    case 'END_TURN':
+      next = advanceTurnClock(state);
+      break;
+  }
+
+  validateWorldState(next);
+  return next;
+}

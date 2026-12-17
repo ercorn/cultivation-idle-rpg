@@ -1,0 +1,142 @@
+import type { BiomeId } from '../data/v2/biomes';
+import { CHUNK_TILES, generateChunk, type WorldChunk } from '../world/chunk';
+import { computeVisibility } from '../world/los';
+import { validateWorldState } from './invariants';
+import { CURRENT_V2_VERSION, createInitialWorldState, type WorldState } from './state';
+
+export interface SerializedChunk {
+  cx: number;
+  cy: number;
+  biome: BiomeId;
+  terrain: number[];
+  elevation: number[];
+  surface: number[];
+  surfaceTtl: number[];
+  qiDensity: number[];
+  visibility: number[];
+}
+
+export interface SerializedWorldState extends Omit<WorldState, 'chunks'> {
+  dirtyChunks: Record<string, SerializedChunk>;
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+export function serializeWorldState(state: WorldState): SerializedWorldState {
+  validateWorldState(state);
+  const dirtyChunks: Record<string, SerializedChunk> = {};
+  for (const key of state.dirtyChunkKeys) {
+    const ch = state.chunks.get(key);
+    if (!ch) continue;
+    dirtyChunks[key] = {
+      cx: ch.cx,
+      cy: ch.cy,
+      biome: ch.biome,
+      terrain: Array.from(ch.terrain),
+      elevation: Array.from(ch.elevation),
+      surface: Array.from(ch.surface),
+      surfaceTtl: Array.from(ch.surfaceTtl),
+      qiDensity: Array.from(ch.qiDensity),
+      visibility: Array.from(ch.visibility),
+    };
+  }
+  const { chunks: _omit, ...rest } = state;
+  return {
+    ...rest,
+    dirtyChunks,
+  };
+}
+
+function hydrateChunk(raw: SerializedChunk): WorldChunk {
+  if (
+    !Number.isInteger(raw.cx) ||
+    !Number.isInteger(raw.cy) ||
+    typeof raw.biome !== 'string' ||
+    !Array.isArray(raw.terrain) ||
+    raw.terrain.length !== CHUNK_TILES ||
+    !Array.isArray(raw.elevation) ||
+    raw.elevation.length !== CHUNK_TILES ||
+    !Array.isArray(raw.surface) ||
+    raw.surface.length !== CHUNK_TILES ||
+    !Array.isArray(raw.surfaceTtl) ||
+    raw.surfaceTtl.length !== CHUNK_TILES ||
+    !Array.isArray(raw.qiDensity) ||
+    raw.qiDensity.length !== CHUNK_TILES ||
+    !Array.isArray(raw.visibility) ||
+    raw.visibility.length !== CHUNK_TILES
+  ) {
+    throw new Error('Corrupted chunk payload');
+  }
+  return {
+    cx: raw.cx,
+    cy: raw.cy,
+    biome: raw.biome,
+    terrain: new Uint8Array(raw.terrain),
+    elevation: new Int8Array(raw.elevation),
+    surface: new Uint8Array(raw.surface),
+    surfaceTtl: new Uint8Array(raw.surfaceTtl),
+    qiDensity: new Uint8Array(raw.qiDensity),
+    visibility: new Uint8Array(raw.visibility),
+  };
+}
+
+export function migrateWorldState(raw: unknown): WorldState {
+  if (!isPlainRecord(raw)) {
+    throw new Error('World save must be a plain object');
+  }
+  const version = raw.version;
+  if (version !== CURRENT_V2_VERSION) {
+    throw new Error(`Unsupported world save version: ${String(version)}`);
+  }
+
+  const base = createInitialWorldState(
+    typeof raw.worldSeed === 'number' ? raw.worldSeed : undefined,
+  );
+  const dirtyRaw = raw.dirtyChunks;
+  if (!isPlainRecord(dirtyRaw)) {
+    throw new Error('World save missing dirtyChunks');
+  }
+
+  const chunks = new Map<string, WorldChunk>();
+  for (const [key, val] of Object.entries(dirtyRaw)) {
+    if (!isPlainRecord(val)) {
+      throw new Error(`Invalid chunk entry ${key}`);
+    }
+    chunks.set(key, hydrateChunk(val as unknown as SerializedChunk));
+  }
+
+  if (!chunks.has('0,0')) {
+    chunks.set('0,0', generateChunk(base.worldSeed, 0, 0));
+  }
+
+  if (
+    !isPlainRecord(raw.turnEconomy) ||
+    !isPlainRecord(raw.camp) ||
+    !isPlainRecord(raw.cultivator) ||
+    !isPlainRecord(raw.protoSkills) ||
+    !isPlainRecord(raw.inventory) ||
+    !isPlainRecord(raw.entities) ||
+    !Array.isArray(raw.entities.slots) ||
+    !isPlainRecord(raw.weather) ||
+    !Array.isArray(raw.chronicle)
+  ) {
+    throw new Error('World save missing required sections');
+  }
+
+  const { dirtyChunks: _omit, ...rest } = raw as unknown as SerializedWorldState;
+  const candidate: WorldState = {
+    ...base,
+    ...rest,
+    chunks,
+    version: CURRENT_V2_VERSION,
+  };
+
+  validateWorldState(candidate);
+  const p = candidate.entities.slots[0];
+  if (p) {
+    computeVisibility(candidate.chunks, candidate.worldSeed, p.wx, p.wy, 7);
+  }
+  return candidate;
+}

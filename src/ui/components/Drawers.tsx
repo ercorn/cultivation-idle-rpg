@@ -1,0 +1,254 @@
+import { useState } from 'react';
+import { ITEMS_TABLE } from '../../sim/data/v2/items';
+import { PRACTICE_DEFS, PROTO_SKILLS, type ProtoSkillId } from '../../sim/data/v2/skills';
+import { getSkillXpToNext } from '../../sim/entities/skills';
+import type { WorldState } from '../../sim/v2/state';
+import type { PlayerTurnAction } from '../../sim/v2/turn';
+import { exportWorldString, importWorldString } from '../../storage/exportImport';
+
+export type DrawerTab = 'skills' | 'bag' | 'camp' | 'chronicle';
+
+interface DrawersProps {
+  world: WorldState;
+  onAction: (action: PlayerTurnAction) => void;
+  onReplaceWorld: (next: WorldState) => void;
+  onResetWorld: () => void;
+}
+
+export function Drawers({
+  world,
+  onAction,
+  onReplaceWorld,
+  onResetWorld,
+}: DrawersProps) {
+  const [activeTab, setActiveTab] = useState<DrawerTab>('chronicle');
+  const [saveString, setSaveString] = useState('');
+  const [importError, setImportError] = useState<string | null>(null);
+
+  const tabs: { id: DrawerTab; label: string }[] = [
+    { id: 'skills', label: 'Skills' },
+    { id: 'bag', label: 'Bag' },
+    { id: 'camp', label: 'Camp' },
+    { id: 'chronicle', label: 'Chronicle' },
+  ];
+
+  const handleExport = () => {
+    try {
+      setImportError(null);
+      setSaveString(exportWorldString(world));
+    } catch (err) {
+      setImportError(err instanceof Error ? err.message : 'Failed to export save');
+    }
+  };
+
+  const handleImport = () => {
+    try {
+      const parsed = importWorldString(saveString);
+      setImportError(null);
+      onReplaceWorld(parsed);
+    } catch (err) {
+      setImportError(err instanceof Error ? err.message : 'Invalid save string');
+    }
+  };
+
+  return (
+    <section className="flex flex-col rounded border border-ink-border bg-ink">
+      <div className="flex border-b border-ink-border">
+        {tabs.map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setActiveTab(tab.id)}
+            className={`flex-1 px-2 py-2 text-xs font-medium transition ${
+              activeTab === tab.id
+                ? 'border-b-2 border-gold bg-obsidian text-gold'
+                : 'text-parchment-muted hover:text-parchment'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="max-h-72 overflow-y-auto p-3 text-xs">
+        {activeTab === 'skills' && (
+          <div className="space-y-2">
+            {(Object.keys(PROTO_SKILLS) as ProtoSkillId[]).map((id) => {
+              const def = PROTO_SKILLS[id];
+              const state = world.protoSkills[id];
+              const xpToNext = getSkillXpToNext(id, state.rank);
+              const pct = Math.min(100, Math.round((state.xp / Math.max(1, xpToNext)) * 100));
+              return (
+                <div key={id} className="rounded border border-ink-border bg-obsidian p-2">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-parchment">
+                      {def.name} <span className="text-gold">Rank {state.rank}</span>
+                    </span>
+                    <span className="font-mono text-[11px] text-parchment-muted">
+                      {state.xp}/{xpToNext} XP
+                    </span>
+                  </div>
+                  <div className="my-1 h-1.5 w-full overflow-hidden rounded-full bg-ink">
+                    <div className="h-full bg-jade" style={{ width: `${pct}%` }} />
+                  </div>
+                  <p className="text-[11px] text-parchment-muted">{def.perkPerRank}</p>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {activeTab === 'bag' && (
+          <div className="space-y-2">
+            <div className="flex items-center justify-between rounded border border-ink-border bg-obsidian px-2.5 py-1.5">
+              <span className="text-parchment-muted">Spirit Stones</span>
+              <span className="font-mono font-semibold text-gold">{world.inventory.spiritStones}</span>
+            </div>
+
+            <div className="rounded border border-ink-border bg-obsidian px-2.5 py-1.5 text-[11px] text-parchment-muted">
+              <div>
+                Weapon:{' '}
+                <span className="text-parchment">
+                  {world.cultivator.equippedWeaponId
+                    ? `${ITEMS_TABLE[world.cultivator.equippedWeaponId]?.name ?? world.cultivator.equippedWeaponId} (${world.cultivator.weaponDurability} dp)`
+                    : 'Unarmed'}
+                </span>
+              </div>
+              <div>
+                Armor:{' '}
+                <span className="text-parchment">
+                  {world.cultivator.equippedArmorId
+                    ? `${ITEMS_TABLE[world.cultivator.equippedArmorId]?.name ?? world.cultivator.equippedArmorId} (${world.cultivator.armorDurability} dp)`
+                    : 'None'}
+                </span>
+              </div>
+            </div>
+
+            {Object.entries(world.inventory.items)
+              .filter(([, count]) => count > 0)
+              .map(([itemId, count]) => {
+                const def = ITEMS_TABLE[itemId];
+                return (
+                  <div
+                    key={itemId}
+                    className="flex items-center justify-between gap-2 rounded border border-ink-border bg-obsidian px-2.5 py-1.5"
+                  >
+                    <div>
+                      <div className="font-medium text-parchment">
+                        {def?.name ?? itemId}{' '}
+                        <span className="font-mono text-parchment-muted">×{count}</span>
+                      </div>
+                      {def && <div className="text-[11px] text-parchment-muted">{def.description}</div>}
+                    </div>
+                    {def?.kind !== 'material' && (
+                      <button
+                        type="button"
+                        onClick={() => onAction({ type: 'USE_ITEM', itemId })}
+                        className="rounded border border-jade/40 px-2 py-1 text-[11px] text-jade hover:border-jade"
+                      >
+                        {def?.kind === 'weapon' || def?.kind === 'armor' ? 'Equip' : 'Use'}
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+          </div>
+        )}
+
+        {activeTab === 'camp' && (
+          <div className="space-y-2">
+            <div className="rounded border border-ink-border bg-obsidian px-2.5 py-1.5 text-[11px] text-parchment-muted">
+              Sanctuary Anchor: <span className="font-mono text-parchment">({world.camp.wx}, {world.camp.wy})</span>
+            </div>
+
+            {world.camp.discoveredPractices.map((practiceId) => {
+              const def = PRACTICE_DEFS[practiceId];
+              const isActive = world.camp.practiceId === practiceId;
+              return (
+                <button
+                  key={practiceId}
+                  type="button"
+                  onClick={() => onAction({ type: 'SET_CAMP_PRACTICE', practiceId })}
+                  className={`w-full rounded border p-2 text-left transition ${
+                    isActive
+                      ? 'border-gold bg-gold/10 text-parchment'
+                      : 'border-ink-border bg-obsidian text-parchment-muted hover:text-parchment'
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-parchment">{def.name}</span>
+                    {isActive && <span className="text-[11px] text-gold">Active Offline</span>}
+                  </div>
+                  <p className="mt-0.5 text-[11px] text-parchment-muted">{def.description}</p>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {activeTab === 'chronicle' && (
+          <div className="space-y-2.5">
+            <div className="space-y-1">
+              {[...world.chronicle].reverse().slice(0, 12).map((entry, idx) => (
+                <div
+                  key={`${entry.tick}-${idx}`}
+                  className="rounded border border-ink-border bg-obsidian px-2 py-1 text-[11px]"
+                >
+                  <span className="mr-1.5 font-mono text-parchment-muted">[T{entry.tick}]</span>
+                  <span
+                    className={
+                      entry.kind === 'combat'
+                        ? 'text-crimson'
+                        : entry.kind === 'discovery'
+                          ? 'text-gold'
+                          : entry.kind === 'weather'
+                            ? 'text-jade'
+                            : 'text-parchment'
+                    }
+                  >
+                    {entry.message}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            <div className="rounded border border-ink-border bg-obsidian p-2">
+              <div className="mb-1.5 font-semibold text-parchment">Export / Import (CIRPG2:)</div>
+              <textarea
+                value={saveString}
+                onChange={(e) => setSaveString(e.target.value)}
+                rows={2}
+                placeholder="Paste CIRPG2: save string..."
+                className="w-full rounded border border-ink-border bg-ink p-1.5 font-mono text-[11px] text-parchment"
+              />
+              {importError && <p className="mt-1 text-[11px] text-crimson">{importError}</p>}
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleExport}
+                  className="rounded border border-jade/50 px-2 py-1 text-[11px] text-jade"
+                >
+                  Export Save
+                </button>
+                <button
+                  type="button"
+                  onClick={handleImport}
+                  className="rounded border border-gold/50 px-2 py-1 text-[11px] text-gold"
+                >
+                  Import Save
+                </button>
+                <button
+                  type="button"
+                  onClick={onResetWorld}
+                  className="ml-auto rounded border border-crimson/50 px-2 py-1 text-[11px] text-crimson"
+                >
+                  New World
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
