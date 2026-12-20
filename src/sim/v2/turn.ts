@@ -1,9 +1,11 @@
 import { ABILITIES_TABLE } from '../data/v2/abilities';
 import { ITEMS_TABLE } from '../data/v2/items';
+import { REALMS_V2 } from '../data/v2/realms';
 import { type CampPracticeId } from '../data/v2/skills';
-import { SurfaceId, isTerrainWalkable } from '../data/v2/surfaces';
+import { SurfaceId, TerrainId, isTerrainWalkable } from '../data/v2/surfaces';
 import {
   MAX_ENTITIES,
+  StatusBit,
   despawnEntity,
   getEntitySlotAt,
   type EntitySlot,
@@ -21,6 +23,8 @@ export type PlayerTurnAction =
   | { type: 'USE_ABILITY'; abilityId: string; targetWx: number; targetWy: number }
   | { type: 'USE_ITEM'; itemId: string }
   | { type: 'FORAGE_TILE' }
+  | { type: 'OBSERVE_TILE' }
+  | { type: 'ATTEMPT_BREAKTHROUGH' }
   | { type: 'SET_CAMP_PRACTICE'; practiceId: CampPracticeId }
   | { type: 'SET_CAMP_HERE' }
   | { type: 'END_TURN' };
@@ -336,7 +340,13 @@ function applyStrike(
     let target = slots[targetSlot]!;
     const baseAtk = computePlayerAtk(next);
     const highGroundMult = pElev > tElev ? 1.2 : 1.0;
-    let dmg = Math.max(1, Math.round(baseAtk * def.powerMult * highGroundMult) - target.def) + reactionBurst;
+    const bloodlineMult =
+      next.cultivator.bloodlineId && target.faction === 'beast'
+        ? 1.2 + next.cultivator.bloodlinePurity * 0.002
+        : 1.0;
+    let dmg =
+      Math.max(1, Math.round(baseAtk * def.powerMult * highGroundMult * bloodlineMult) - target.def) +
+      reactionBurst;
 
     // Knockback check
     if (def.knockback > 0) {
@@ -406,11 +416,37 @@ function applyStrike(
   }
 
   const nextSlots = [...slots];
+  const backlashHp = def.selfBacklashHp ?? 0;
+  const extraStamDrain = def.selfStaminaDrain ?? 0;
+  const curP = nextSlots[0]!;
   nextSlots[0] = {
-    ...nextSlots[0]!,
-    stamina: Math.max(0, nextSlots[0]!.stamina - def.staminaCost),
-    qi: Math.max(0, nextSlots[0]!.qi - def.qiCost),
+    ...curP,
+    hp: backlashHp > 0 ? Math.max(1, curP.hp - backlashHp) : curP.hp,
+    stamina: Math.max(0, curP.stamina - def.staminaCost - extraStamDrain),
+    qi: Math.max(0, curP.qi - def.qiCost),
+    statusMask: backlashHp > 0 ? curP.statusMask | StatusBit.Wounded : curP.statusMask,
   };
+
+  let knownAbilities = next.cultivator.knownAbilities;
+  if (
+    def.evolvesToAbilityId &&
+    next.cultivator.bodyStage >= 3 &&
+    !knownAbilities.includes(def.evolvesToAbilityId)
+  ) {
+    knownAbilities = [...knownAbilities, def.evolvesToAbilityId];
+    next = appendChronicle(next, {
+      kind: 'discovery',
+      message: `${def.name} evolved into ${ABILITIES_TABLE[def.evolvesToAbilityId]?.name ?? def.evolvesToAbilityId}!`,
+      wx: player.wx,
+      wy: player.wy,
+    });
+  }
+
+  const digestionGain = def.actingTag ? 10 : 0;
+  const nextDigestion = Math.min(100, next.cultivator.digestionProgress + digestionGain);
+  const nextInstab = def.actingTag
+    ? Math.max(0, next.cultivator.instability - 3)
+    : next.cultivator.instability;
 
   next = {
     ...next,
@@ -422,6 +458,9 @@ function applyStrike(
     cultivator: {
       ...next.cultivator,
       weaponDurability: nextWeaponDp,
+      knownAbilities,
+      digestionProgress: nextDigestion,
+      instability: nextInstab,
     },
     protoSkills: nextSkills,
     entities: { ...nextEntities, slots: nextSlots },
@@ -540,10 +579,20 @@ export function stepTurn(inputState: WorldState, action: PlayerTurnAction): Worl
       next = appendChronicle(
         {
           ...state,
+          turnEconomy: {
+            ...state.turnEconomy,
+            movePoints: state.turnEconomy.movePoints + (def.grantMovePoints ?? 0),
+          },
           camp: { ...state.camp, discoveredPractices: practices },
           cultivator: {
             ...state.cultivator,
             knownAbilities,
+            instability: Math.max(0, Math.min(100, state.cultivator.instability + (def.instabilityDelta ?? 0))),
+            bloodlineId: def.bloodlineId ?? state.cultivator.bloodlineId,
+            bloodlinePurity: Math.min(
+              100,
+              state.cultivator.bloodlinePurity + (def.bloodlinePurityDelta ?? 0),
+            ),
             hunger: Math.min(
               state.cultivator.maxHunger,
               state.cultivator.hunger + (def.restoreHunger ?? 0),
@@ -558,6 +607,100 @@ export function stepTurn(inputState: WorldState, action: PlayerTurnAction): Worl
             def.kind === 'scroll'
               ? `Comprehended ${def.name}!`
               : `Used ${def.name}.`,
+        },
+      );
+      break;
+    }
+
+    case 'OBSERVE_TILE': {
+      if (!state.turnEconomy.hasSwift) {
+        return appendChronicle(state, { kind: 'warning', message: 'No Swift Action left.' });
+      }
+      const pPos = worldToChunk(player.wx, player.wy);
+      const pChunk = getOrCreateChunk(state.chunks, state.worldSeed, pPos.cx, pPos.cy);
+      const terrain = pChunk.terrain[pPos.idx]!;
+      const richTile =
+        terrain === TerrainId.SpiritVein ||
+        terrain === TerrainId.Altar ||
+        terrain === TerrainId.RuinFloor;
+      const compGain = richTile ? 2 : 1;
+      const skills = grantSkillXp(state.protoSkills, 'observation', richTile ? 6 : 3).skills;
+      const nextComp = Math.min(state.cultivator.comprehensionCap, state.cultivator.comprehension + compGain);
+      const nextDigestion = Math.min(100, state.cultivator.digestionProgress + 8);
+      const nextInstab = Math.max(0, state.cultivator.instability - 2);
+      next = appendChronicle(
+        {
+          ...state,
+          turnEconomy: { ...state.turnEconomy, hasSwift: false },
+          protoSkills: skills,
+          cultivator: {
+            ...state.cultivator,
+            comprehension: nextComp,
+            digestionProgress: nextDigestion,
+            instability: nextInstab,
+          },
+        },
+        {
+          kind: richTile ? 'discovery' : 'info',
+          message: `Observed surroundings (+${compGain} Comprehension).`,
+          wx: player.wx,
+          wy: player.wy,
+        },
+      );
+      break;
+    }
+
+    case 'ATTEMPT_BREAKTHROUGH': {
+      const nextRealm = REALMS_V2[state.cultivator.realmIndex + 1];
+      if (!nextRealm) {
+        return appendChronicle(state, { kind: 'info', message: 'Already at the highest realm in Phase 2.' });
+      }
+      const reqComp = Math.min(nextRealm.requiredComprehension, state.cultivator.comprehensionCap);
+      if (state.cultivator.comprehension < reqComp) {
+        return appendChronicle(state, {
+          kind: 'warning',
+          message: `Need ${reqComp} Comprehension to break through to ${nextRealm.name}.`,
+        });
+      }
+      const quality = Math.min(
+        100,
+        Math.round(
+          60 +
+            (state.cultivator.comprehension / Math.max(1, state.cultivator.comprehensionCap)) * 25 +
+            state.cultivator.bodyStage * 3 -
+            state.cultivator.instability * 0.25,
+        ),
+      );
+      const qMult = 1 + quality / 200;
+      const slots = [...state.entities.slots];
+      const nextMaxHp = Math.round(player.maxHp * 1.45 * (0.9 + qMult * 0.1));
+      const nextQiCap = Math.max(nextRealm.baseQiCap, Math.round(nextRealm.baseQiCap * qMult));
+      slots[0] = {
+        ...player,
+        maxHp: nextMaxHp,
+        hp: nextMaxHp,
+        qiCap: nextQiCap,
+        qi: nextQiCap,
+        atk: Math.round(player.atk * 1.35),
+        def: player.def + 2,
+      };
+      next = appendChronicle(
+        {
+          ...state,
+          cultivator: {
+            ...state.cultivator,
+            realmIndex: nextRealm.index,
+            comprehensionCap: Math.max(state.cultivator.comprehensionCap, nextRealm.comprehensionCap),
+            lifespanYears: Math.max(state.cultivator.lifespanYears, nextRealm.lifespanYears),
+            foundationQuality: Math.max(state.cultivator.foundationQuality, quality),
+          },
+          entities: { ...state.entities, slots },
+        },
+        {
+          kind: 'discovery',
+          message: `Broke through to ${nextRealm.name}! Foundation Quality: ${quality}%.`,
+          wx: player.wx,
+          wy: player.wy,
         },
       );
       break;

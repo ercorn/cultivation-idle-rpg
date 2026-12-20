@@ -1,4 +1,4 @@
-export type ItemV2Kind = 'food' | 'material' | 'weapon' | 'armor' | 'pill' | 'scroll';
+export type ItemV2Kind = 'food' | 'material' | 'weapon' | 'armor' | 'pill' | 'scroll' | 'tool';
 
 export interface ItemV2Def {
   readonly id: string;
@@ -11,6 +11,10 @@ export interface ItemV2Def {
   readonly atkBonus?: number;
   readonly defBonus?: number;
   readonly maxDurability?: number;
+  readonly grantMovePoints?: number;
+  readonly instabilityDelta?: number;
+  readonly bloodlineId?: string;
+  readonly bloodlinePurityDelta?: number;
   readonly unlocksAbilityId?: string;
   readonly unlocksPracticeId?: string;
 }
@@ -65,5 +69,37 @@ export const ITEMS_TABLE: Readonly<Record<string, ItemV2Def>> = {
     kind: 'scroll',
     description: 'Unlocks Qi Breathing at Sanctuary Camp.',
     unlocksPracticeId: 'qi_breathing',
+  },
+  wind_pennant: {
+    id: 'wind_pennant',
+    name: 'Wind Pennant',
+    kind: 'tool',
+    description: 'Emulates spirit flight even as a Mortal (+3 Movement this turn).',
+    grantMovePoints: 3,
+  },
+  undying_skin_slip: {
+    id: 'undying_skin_slip',
+    name: 'Undying Skin Jade Slip',
+    kind: 'scroll',
+    description: 'Unlocks Body Tempering at camp and the trump-card Emperor Fist.',
+    unlocksPracticeId: 'body_tempering',
+    unlocksAbilityId: 'emperor_fist',
+  },
+  seer_elixir: {
+    id: 'seer_elixir',
+    name: 'Mist-Eye Seer Elixir',
+    kind: 'pill',
+    description: 'Grants Pathway insight (+25 Instability, unlocks Digest practice).',
+    instabilityDelta: 25,
+    unlocksPracticeId: 'digest',
+  },
+  serpent_blood_vial: {
+    id: 'serpent_blood_vial',
+    name: 'Kemoyin Blood Vial',
+    kind: 'pill',
+    description: 'Awakens Giant Kemoyin Serpent bloodline (+15% Purity, unlocks Serpent Gaze).',
+    bloodlineId: 'kemoyin_serpent',
+    bloodlinePurityDelta: 15,
+    unlocksAbilityId: 'serpent_gaze',
   },
 } as const;

@@ -55,6 +55,8 @@ export function stepWorldOffline(
     let nextStam = Math.min(player.maxStamina, player.stamina + 10);
     let nextComp = current.cultivator.comprehension;
     let nextInstab = current.cultivator.instability;
+    let nextBodyStage = current.cultivator.bodyStage;
+    let nextAnomaly = current.weather.activeAnomaly;
     let nextItems = current.inventory.items;
     let nextSkills = current.protoSkills;
     let rng = current.rngState;
@@ -78,6 +80,19 @@ export function stepWorldOffline(
       const density = cChunk.qiDensity[cPos.idx] ?? 30;
       nextQi = Math.min(player.qiCap, nextQi + 2 + Math.floor(density / 25));
       nextInstab = Math.max(0, nextInstab - 1);
+    } else if (practice === 'body_tempering' && current.camp.discoveredPractices.includes('body_tempering')) {
+      nextHp = Math.min(player.maxHp, player.hp + 6);
+      nextStam = Math.max(0, Math.min(player.maxStamina, player.stamina + 4));
+      if (h % 8 === 7 && nextBodyStage < 4) {
+        nextBodyStage += 1;
+        nextAnomaly = {
+          kind: 'Body Tempering Sky Vortex',
+          epicenterWx: current.camp.wx,
+          epicenterWy: current.camp.wy,
+          radiusTiles: 16,
+          ttlHours: 6,
+        };
+      }
     } else if (practice === 'digest' && current.camp.discoveredPractices.includes('digest')) {
       nextComp = Math.min(current.cultivator.comprehensionCap, nextComp + 1);
       nextInstab = Math.max(0, nextInstab - 3);
@@ -112,7 +127,9 @@ export function stepWorldOffline(
     // Emergent world events every ~6 hours
     let eventRoll: number;
     [rng, eventRoll] = nextUint32(rng);
-    let nextWeather = wStep.weather;
+    let nextWeather = nextAnomaly
+      ? { ...wStep.weather, activeAnomaly: nextAnomaly }
+      : wStep.weather;
     let nextChronicleState = {
       ...current,
       rngState: rng,
@@ -125,6 +142,7 @@ export function stepWorldOffline(
         ),
         comprehension: nextComp,
         instability: nextInstab,
+        bodyStage: nextBodyStage,
       },
       protoSkills: nextSkills,
       inventory: { ...current.inventory, items: nextItems },

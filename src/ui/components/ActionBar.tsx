@@ -1,4 +1,5 @@
 import { ABILITIES_TABLE } from '../../sim/data/v2/abilities';
+import { REALMS_V2 } from '../../sim/data/v2/realms';
 import type { WorldState } from '../../sim/v2/state';
 import type { PlayerTurnAction } from '../../sim/v2/turn';
 
@@ -82,6 +83,29 @@ export function ActionBar({
         >
           Forage
         </button>
+
+        <button
+          type="button"
+          onClick={() => onAction({ type: 'OBSERVE_TILE' })}
+          className="rounded border border-jade/30 bg-obsidian px-2.5 py-1.5 text-xs text-parchment hover:border-jade"
+        >
+          Observe
+        </button>
+
+        {(() => {
+          const nextRealm = REALMS_V2[world.cultivator.realmIndex + 1];
+          const req = nextRealm ? Math.min(nextRealm.requiredComprehension, world.cultivator.comprehensionCap) : Infinity;
+          if (!nextRealm || world.cultivator.comprehension < req) return null;
+          return (
+            <button
+              type="button"
+              onClick={() => onAction({ type: 'ATTEMPT_BREAKTHROUGH' })}
+              className="rounded border border-gold bg-gold/20 px-2.5 py-1.5 text-xs font-semibold text-gold hover:bg-gold/30"
+            >
+              Breakthrough
+            </button>
+          );
+        })()}
 
         <button
           type="button"

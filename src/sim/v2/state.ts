@@ -56,6 +56,11 @@ export interface WorldState {
     weaponDurability: number;
     equippedArmorId: string | null;
     armorDurability: number;
+    foundationQuality: number;
+    bodyStage: number;
+    bloodlineId: string | null;
+    bloodlinePurity: number;
+    digestionProgress: number;
     knownAbilities: string[];
   };
   protoSkills: ProtoSkillMap;
@@ -156,6 +161,11 @@ export function createInitialWorldState(seed = 0x517cc1b7, savedAtMs = 0): World
       weaponDurability: 40,
       equippedArmorId: 'leather_coat',
       armorDurability: 50,
+      foundationQuality: 0,
+      bodyStage: 0,
+      bloodlineId: null,
+      bloodlinePurity: 0,
+      digestionProgress: 0,
       knownAbilities: ['basic_strike', 'shove', 'ember_spark', 'quick_step'],
     },
     protoSkills: createInitialProtoSkills(),
@@ -165,6 +175,8 @@ export function createInitialWorldState(seed = 0x517cc1b7, savedAtMs = 0): World
         wild_fruit: 2,
         spirit_herb: 2,
         qi_breathing_scroll: 1,
+        wind_pennant: 1,
+        undying_skin_slip: 1,
       },
     },
     entities,

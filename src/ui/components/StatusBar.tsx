@@ -48,7 +48,7 @@ export function StatusBar({ world }: StatusBarProps) {
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-1.5 text-[11px] sm:grid-cols-5">
+        <div className="grid grid-cols-2 gap-1.5 text-[11px] sm:grid-cols-6">
           <MetricPill label="HP" value={`${player.hp}/${player.maxHp}`} tone="text-jade" />
           <MetricPill label="Qi" value={`${player.qi}/${player.qiCap}`} tone="text-gold" />
           <MetricPill
@@ -65,6 +65,11 @@ export function StatusBar({ world }: StatusBarProps) {
             label="Hunger"
             value={`${world.cultivator.hunger}/${world.cultivator.maxHunger}`}
             tone={world.cultivator.hunger <= 20 ? 'text-crimson' : 'text-parchment-muted'}
+          />
+          <MetricPill
+            label="Comp / Inst"
+            value={`${world.cultivator.comprehension} / ${world.cultivator.instability}%`}
+            tone={world.cultivator.instability >= 50 ? 'text-crimson' : 'text-gold'}
           />
         </div>
       </div>

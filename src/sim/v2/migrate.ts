@@ -129,6 +129,10 @@ export function migrateWorldState(raw: unknown): WorldState {
   const candidate: WorldState = {
     ...base,
     ...rest,
+    cultivator: {
+      ...base.cultivator,
+      ...(rest.cultivator as Partial<WorldState['cultivator']>),
+    },
     chunks,
     version: CURRENT_V2_VERSION,
   };
