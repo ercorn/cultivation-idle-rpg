@@ -17,8 +17,8 @@ export interface WorldChunk {
   visibility: Uint8Array;
 }
 
-export function chunkKey(cx: number, cy: number): string {
-  return `${cx},${cy}`;
+export function chunkKey(cx: number, cy: number, planeId = 0): string {
+  return planeId > 0 ? `p${planeId}:${cx},${cy}` : `${cx},${cy}`;
 }
 
 export function worldToChunk(
@@ -32,10 +32,13 @@ export function worldToChunk(
   return { cx, cy, lx, ly, idx: ly * CHUNK_SIZE + lx };
 }
 
-export function hashChunkSeed(worldSeed: number, cx: number, cy: number): number {
+export function hashChunkSeed(worldSeed: number, cx: number, cy: number, planeId = 0): number {
   let h = normalizeSeed(worldSeed);
   h = Math.imul(h ^ (cx | 0), 0x85ebca6b) >>> 0;
   h = Math.imul(h ^ (cy | 0), 0xc2b2ae35) >>> 0;
+  if (planeId > 0) {
+    h = Math.imul(h ^ (planeId | 0), 0x27d4eb2d) >>> 0;
+  }
   h ^= h >>> 16;
   return normalizeSeed(h);
 }
@@ -56,9 +59,9 @@ export function pickChunkBiome(worldSeed: number, cx: number, cy: number): Biome
   return BIOMES_TABLE[id];
 }
 
-export function generateChunk(worldSeed: number, cx: number, cy: number): WorldChunk {
+export function generateChunk(worldSeed: number, cx: number, cy: number, planeId = 0): WorldChunk {
   const biome = pickChunkBiome(worldSeed, cx, cy);
-  let rng = hashChunkSeed(worldSeed, cx, cy);
+  let rng = hashChunkSeed(worldSeed, cx, cy, planeId);
 
   const terrain = new Uint8Array(CHUNK_TILES);
   const elevation = new Int8Array(CHUNK_TILES);
@@ -137,13 +140,14 @@ export function getOrCreateChunk(
   worldSeed: number,
   cx: number,
   cy: number,
+  planeId = 0,
 ): WorldChunk {
-  const key = chunkKey(cx, cy);
+  const key = chunkKey(cx, cy, planeId);
   const existing = chunks.get(key);
   if (existing) {
     return existing;
   }
-  const created = generateChunk(worldSeed, cx, cy);
+  const created = generateChunk(worldSeed, cx, cy, planeId);
   chunks.set(key, created);
   return created;
 }
