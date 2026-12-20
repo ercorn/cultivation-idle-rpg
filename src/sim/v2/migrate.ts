@@ -174,7 +174,28 @@ export function migrateWorldState(raw: unknown): WorldState {
         ? raw.generation
         : 1,
     legacyArchive: Array.isArray(raw.legacyArchive)
-      ? raw.legacyArchive.slice(-MAX_LEGACY_ARCHIVE)
+      ? raw.legacyArchive
+          .filter(
+            (r): r is WorldState['legacyArchive'][number] =>
+              isPlainRecord(r) &&
+              typeof r.generation === 'number' &&
+              Number.isInteger(r.generation) &&
+              r.generation >= 1 &&
+              typeof r.peakTier === 'number' &&
+              Number.isFinite(r.peakTier) &&
+              r.peakTier >= 0 &&
+              r.peakTier <= 10 &&
+              typeof r.ageYears === 'number' &&
+              Number.isFinite(r.ageYears) &&
+              r.ageYears >= 0 &&
+              typeof r.causeOfDeath === 'string' &&
+              typeof r.finalWx === 'number' &&
+              Number.isInteger(r.finalWx) &&
+              typeof r.finalWy === 'number' &&
+              Number.isInteger(r.finalWy) &&
+              typeof r.primaryPath === 'string',
+          )
+          .slice(-MAX_LEGACY_ARCHIVE)
       : [],
   };
 

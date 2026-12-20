@@ -1,7 +1,8 @@
 import { isTerrainWalkable } from '../data/v2/surfaces';
 import { despawnEntity, getEntitySlotAt } from '../entities/entityTable';
-import { appendChronicle, type WorldState } from '../v2/state';
-import { chunkKey, getOrCreateChunk, worldToChunk } from '../world/chunk';
+import { appendChronicle, markChunkDirty, type WorldState } from '../v2/state';
+import { chunkKey, cloneChunksMap, getOrCreateChunk, worldToChunk } from '../world/chunk';
+import { computeVisibility } from '../world/los';
 import { getNormalizedPowerTier } from './paths';
 
 export const MAX_LEGACY_ARCHIVE = 32;
@@ -81,21 +82,29 @@ export function reincarnateIntoNextLifetime(
     ...player,
     wx: state.camp.wx,
     wy: state.camp.wy,
-    hp: player.maxHp,
+    hp: 60,
+    maxHp: 60,
     qi: 0,
-    stamina: player.maxStamina,
+    qiCap: 50,
+    stamina: 100,
+    maxStamina: 100,
+    atk: 6,
+    def: 2,
+    speed: 10,
     statusMask: 0,
     intent: { kind: 'idle', targetWx: state.camp.wx, targetWy: state.camp.wy, label: 'Awakened' },
   };
 
-  // Keep Mortal camp chunk guaranteed present without mutating caller's Map if missing
-  let nextChunks = state.chunks;
+  // Clone chunks Map for COW safety and recompute visibility at camp on Mortal plane
+  const nextChunks = cloneChunksMap(state.chunks);
   const campPos = worldToChunk(state.camp.wx, state.camp.wy);
   const campKey = chunkKey(campPos.cx, campPos.cy, 0);
+  let nextDirty = state.dirtyChunkKeys;
   if (!nextChunks.has(campKey)) {
-    nextChunks = new Map(state.chunks);
     getOrCreateChunk(nextChunks, state.worldSeed, campPos.cx, campPos.cy, 0);
+    nextDirty = markChunkDirty(nextDirty, campKey);
   }
+  computeVisibility(nextChunks, state.worldSeed, state.camp.wx, state.camp.wy, 7, 0);
 
   const nextGeneration = state.generation + 1;
   return appendChronicle(
@@ -105,6 +114,7 @@ export function reincarnateIntoNextLifetime(
       generation: nextGeneration,
       legacyArchive: nextArchive,
       chunks: nextChunks,
+      dirtyChunkKeys: nextDirty,
       entities: nextEntities,
       turnEconomy: {
         ...state.turnEconomy,

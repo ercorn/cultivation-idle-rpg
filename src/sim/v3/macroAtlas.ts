@@ -414,7 +414,6 @@ export function generateMacroAtlas(worldSeed: number): MacroAtlas {
  * Validates that a generated Super-Continent passes the 11-Book spatial/systemic Litmus Test.
  */
 export function verifyLitmusTest(atlas: MacroAtlas): LitmusReport {
-  const siteKinds = new Set<MacroSiteKind>(atlas.sites.map((s) => s.kind));
   let hasOcean = false;
   let hasLand = false;
   let hasRiver = false;
@@ -431,18 +430,29 @@ export function verifyLitmusTest(atlas: MacroAtlas): LitmusReport {
     }
   }
 
+  const validSite = (kind: MacroSiteKind): boolean => {
+    const s = atlas.sites.find((site) => site.kind === kind);
+    return (
+      s !== undefined &&
+      s.mx >= 0 &&
+      s.mx < atlas.size &&
+      s.my >= 0 &&
+      s.my < atlas.size
+    );
+  };
+
   const checks: Record<string, boolean> = {
-    mountain_sects: siteKinds.has('sect') && hasLand,
-    river_strongholds: siteKinds.has('river_stronghold') && hasRiver,
-    beast_frontiers: hasLand && siteKinds.has('forbidden_zone'),
-    dark_academy_regions: siteKinds.has('magus_academy'),
-    tribal_expanses: siteKinds.has('berserker_tribe'),
-    arcane_city_hubs: siteKinds.has('arcane_city'),
-    church_institutions: siteKinds.has('church'),
-    ancient_ruins: siteKinds.has('ancient_ruin'),
-    planar_rifts: siteKinds.has('planar_rift'),
-    fog_port_coastlines: siteKinds.has('port_metropolis') && hasFogCoast && hasOcean,
-    astral_plateaus: siteKinds.has('astral_plateau') && hasHighAstral,
+    mountain_sects: validSite('sect') && hasLand,
+    river_strongholds: validSite('river_stronghold') && hasRiver,
+    beast_frontiers: hasLand && validSite('forbidden_zone'),
+    dark_academy_regions: validSite('magus_academy'),
+    tribal_expanses: validSite('berserker_tribe'),
+    arcane_city_hubs: validSite('arcane_city'),
+    church_institutions: validSite('church'),
+    ancient_ruins: validSite('ancient_ruin'),
+    planar_rifts: validSite('planar_rift'),
+    fog_port_coastlines: validSite('port_metropolis') && hasFogCoast && hasOcean,
+    astral_plateaus: validSite('astral_plateau') && hasHighAstral,
   };
 
   const missing = Object.entries(checks)

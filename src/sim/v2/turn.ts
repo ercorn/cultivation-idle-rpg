@@ -803,7 +803,7 @@ export function stepTurn(inputState: WorldState, action: PlayerTurnAction): Worl
       }
       if (def.targeting.requiresLoS && (action.targetWx !== player.wx || action.targetWy !== player.wy)) {
         const tPos = worldToChunk(action.targetWx, action.targetWy);
-        const tChunk = state.chunks.get(chunkKey(tPos.cx, tPos.cy));
+        const tChunk = state.chunks.get(chunkKey(tPos.cx, tPos.cy, state.currentPlane));
         if (tChunk && tChunk.visibility[tPos.idx] !== 2) {
           return appendChronicle(state, { kind: 'warning', message: 'Target not in line of sight.' });
         }
@@ -904,13 +904,16 @@ export function stepTurn(inputState: WorldState, action: PlayerTurnAction): Worl
       }
       const chunks = cloneChunksMap(state.chunks);
       const pos = worldToChunk(player.wx, player.wy);
+      const targetKey = chunkKey(pos.cx, pos.cy, action.planeId);
       getOrCreateChunk(chunks, state.worldSeed, pos.cx, pos.cy, action.planeId);
+      computeVisibility(chunks, state.worldSeed, player.wx, player.wy, 7, action.planeId);
       const planeDef = PLANE_DEFS[action.planeId];
       next = appendChronicle(
         {
           ...state,
           currentPlane: action.planeId,
           chunks,
+          dirtyChunkKeys: markChunkDirty(state.dirtyChunkKeys, targetKey),
         },
         {
           kind: 'discovery',

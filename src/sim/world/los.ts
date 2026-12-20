@@ -9,6 +9,7 @@ function castRay(
   x1: number,
   y1: number,
   maxDistSq: number,
+  planeId = 0,
 ): void {
   const dx = Math.abs(x1 - x0);
   const dy = Math.abs(y1 - y0);
@@ -26,7 +27,7 @@ function castRay(
     }
 
     const pos = worldToChunk(cx, cy);
-    const chunk = getOrCreateChunk(chunks, worldSeed, pos.cx, pos.cy);
+    const chunk = getOrCreateChunk(chunks, worldSeed, pos.cx, pos.cy, planeId);
     chunk.visibility[pos.idx] = 2;
 
     const isOrigin = cx === x0 && cy === y0;
@@ -60,9 +61,13 @@ export function computeVisibility(
   originWx: number,
   originWy: number,
   radius: number,
+  planeId = 0,
 ): void {
-  // Demote currently visible tiles to explored
-  for (const chunk of chunks.values()) {
+  // Demote currently visible tiles on the active plane to explored
+  const planePrefix = planeId > 0 ? `p${planeId}:` : '';
+  for (const [key, chunk] of chunks.entries()) {
+    const matchesPlane = planeId > 0 ? key.startsWith(planePrefix) : !key.startsWith('p');
+    if (!matchesPlane) continue;
     for (let i = 0; i < CHUNK_TILES; i++) {
       if (chunk.visibility[i] === 2) {
         chunk.visibility[i] = 1;
@@ -76,12 +81,12 @@ export function computeVisibility(
       if (dx * dx + dy * dy > maxDistSq) continue;
       // Cast rays to perimeter or every tile within radius for clean coverage
       if (Math.abs(dx) === radius || Math.abs(dy) === radius || dx * dx + dy * dy >= (radius - 1) * (radius - 1)) {
-        castRay(chunks, worldSeed, originWx, originWy, originWx + dx, originWy + dy, maxDistSq);
+        castRay(chunks, worldSeed, originWx, originWy, originWx + dx, originWy + dy, maxDistSq, planeId);
       }
     }
   }
 
   const originPos = worldToChunk(originWx, originWy);
-  const originChunk = getOrCreateChunk(chunks, worldSeed, originPos.cx, originPos.cy);
+  const originChunk = getOrCreateChunk(chunks, worldSeed, originPos.cx, originPos.cy, planeId);
   originChunk.visibility[originPos.idx] = 2;
 }

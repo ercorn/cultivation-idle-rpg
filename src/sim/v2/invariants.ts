@@ -141,4 +141,14 @@ export function validateWorldState(state: WorldState): void {
     Array.isArray(state.legacyArchive) && state.legacyArchive.length <= MAX_LEGACY_ARCHIVE,
     'legacyArchive exceeds max capacity',
   );
+  for (let i = 0; i < state.legacyArchive.length; i++) {
+    const rec = state.legacyArchive[i];
+    assertSim(rec !== null && typeof rec === 'object', `legacyArchive[${i}] invalid`);
+    assertSim(Number.isInteger(rec.generation) && rec.generation >= 1, `legacyArchive[${i}].generation invalid`);
+    assertSim(Number.isFinite(rec.peakTier) && rec.peakTier >= 0 && rec.peakTier <= 10, `legacyArchive[${i}].peakTier invalid`);
+    assertFiniteNonNegative(rec.ageYears, `legacyArchive[${i}].ageYears`);
+    assertSim(typeof rec.causeOfDeath === 'string', `legacyArchive[${i}].causeOfDeath invalid`);
+    assertSim(Number.isInteger(rec.finalWx) && Number.isInteger(rec.finalWy), `legacyArchive[${i}] coords invalid`);
+    assertSim(typeof rec.primaryPath === 'string', `legacyArchive[${i}].primaryPath invalid`);
+  }
 }

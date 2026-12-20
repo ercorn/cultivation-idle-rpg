@@ -29,6 +29,8 @@ describe('v3 Slice 2 integration (planes, legacy reincarnation, migration)', () 
     expect(shifted.currentPlane).toBe(1);
     expect(shifted.chunks.has(chunkKey(0, 0, 1))).toBe(true);
     expect(shifted.chunks.has(chunkKey(0, 0, 0))).toBe(true);
+    expect(shifted.dirtyChunkKeys).toContain(chunkKey(0, 0, 1));
+    expect(shifted.chunks.get(chunkKey(0, 0, 1))!.visibility[0]).toBe(2);
     expect(base.chunks.has(chunkKey(0, 0, 1))).toBe(false);
     expect(base.chunks.get(chunkKey(0, 0, 0))).toBe(origMortalChunk);
     validateWorldState(shifted);
@@ -72,5 +74,29 @@ describe('v3 Slice 2 integration (planes, legacy reincarnation, migration)', () 
     expect(rt.generation).toBe(multi.generation);
     expect(rt.legacyArchive.length).toBe(MAX_LEGACY_ARCHIVE);
     validateWorldState(rt);
+  });
+
+  it('drops malformed legacyArchive entries during migrateWorldState and resets entity stats on reincarnation', () => {
+    const fresh = createInitialWorldState(444);
+    const buffedSlots = [...fresh.entities.slots];
+    buffedSlots[0] = { ...buffedSlots[0]!, maxHp: 240, hp: 180, atk: 42, def: 18, speed: 20 };
+    const buffed = { ...fresh, entities: { ...fresh.entities, slots: buffedSlots } };
+    const reborn = stepTurn(buffed, { type: 'TRIGGER_REINCARNATION', causeOfDeath: 'Tribulation' });
+    expect(reborn.entities.slots[0]!.maxHp).toBe(60);
+    expect(reborn.entities.slots[0]!.atk).toBe(6);
+    expect(reborn.entities.slots[0]!.def).toBe(2);
+    expect(reborn.entities.slots[0]!.speed).toBe(10);
+    validateWorldState(reborn);
+
+    const payload = serializeWorldState(reborn) as unknown as Record<string, unknown>;
+    payload.legacyArchive = [
+      null,
+      { generation: 0 },
+      { generation: 1, peakTier: Number.NaN, ageYears: 20, causeOfDeath: 'x', finalWx: 0, finalWy: 0, primaryPath: 'orthodox_qi' },
+      ...reborn.legacyArchive,
+    ];
+    const migrated = migrateWorldState(payload);
+    expect(migrated.legacyArchive.length).toBe(1);
+    validateWorldState(migrated);
   });
 });
