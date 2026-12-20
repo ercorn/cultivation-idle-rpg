@@ -26,3 +26,6 @@ build/
 !.dev.vars.example
 !.env.example
 .cloudflare/
+
+# Local novel corpus & derived indexes (never commit copyrighted text)
+.lore-local/
