@@ -14,6 +14,8 @@ import {
 import { computeVisibility } from '../world/los';
 import { createInitialWeather, type WeatherState } from '../world/weather';
 import type { FoundationGrade } from '../v3/hooks';
+import type { LegacyRecord } from '../v3/legacy';
+import type { PlaneId } from '../v3/planes';
 
 export const CURRENT_V2_VERSION = 2;
 export const MAX_CHRONICLE_ENTRIES = 100;
@@ -79,6 +81,9 @@ export interface WorldState {
   dirtyChunkKeys: string[];
   weather: WeatherState;
   chronicle: ChronicleEntry[];
+  currentPlane: PlaneId;
+  generation: number;
+  legacyArchive: LegacyRecord[];
 }
 
 export function appendChronicle(
@@ -194,6 +199,9 @@ export function createInitialWorldState(seed = 0x517cc1b7, savedAtMs = 0): World
     chunks,
     dirtyChunkKeys: [startKey],
     weather: createInitialWeather(),
+    currentPlane: 0,
+    generation: 1,
+    legacyArchive: [],
     chronicle: [
       {
         tick: 0,

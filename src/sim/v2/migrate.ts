@@ -3,6 +3,8 @@ import { CHUNK_TILES, generateChunk, type WorldChunk } from '../world/chunk';
 import { computeVisibility } from '../world/los';
 import { validateWorldState } from './invariants';
 import { CURRENT_V2_VERSION, createInitialWorldState, type WorldState } from './state';
+import { MAX_LEGACY_ARCHIVE } from '../v3/legacy';
+import { isValidPlaneId } from '../v3/planes';
 
 export interface SerializedChunk {
   cx: number;
@@ -166,6 +168,14 @@ export function migrateWorldState(raw: unknown): WorldState {
     },
     chunks,
     version: CURRENT_V2_VERSION,
+    currentPlane: isValidPlaneId(raw.currentPlane) ? raw.currentPlane : 0,
+    generation:
+      typeof raw.generation === 'number' && Number.isInteger(raw.generation) && raw.generation >= 1
+        ? raw.generation
+        : 1,
+    legacyArchive: Array.isArray(raw.legacyArchive)
+      ? raw.legacyArchive.slice(-MAX_LEGACY_ARCHIVE)
+      : [],
   };
 
   validateWorldState(candidate);

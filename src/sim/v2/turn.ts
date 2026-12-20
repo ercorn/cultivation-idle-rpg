@@ -13,6 +13,8 @@ import {
 } from '../v3/hooks';
 import { collectActiveTags, getNormalizedPowerTier } from '../v3/paths';
 import { evaluateTagInteractions } from '../v3/tagMatrix';
+import { reincarnateIntoNextLifetime } from '../v3/legacy';
+import { PLANE_DEFS, isValidPlaneId, type PlaneId } from '../v3/planes';
 import {
   MAX_ENTITIES,
   StatusBit,
@@ -41,6 +43,8 @@ export type PlayerTurnAction =
   | { type: 'ADVANCE_PATH'; pathId: string }
   | { type: 'SYNTHESIZE_BLOODLINE'; bloodlineId: string; donorPurity: number; hasPurifier: boolean }
   | { type: 'ETCH_FORMATION'; centerWx: number; centerWy: number; radius?: number }
+  | { type: 'SHIFT_PLANE'; planeId: PlaneId }
+  | { type: 'TRIGGER_REINCARNATION'; causeOfDeath: string }
   | { type: 'END_TURN' };
 
 function computePlayerAtk(state: WorldState): number {
@@ -891,6 +895,35 @@ export function stepTurn(inputState: WorldState, action: PlayerTurnAction): Worl
         SurfaceId.SpiritWater,
         6,
       );
+      break;
+    }
+
+    case 'SHIFT_PLANE': {
+      if (!isValidPlaneId(action.planeId)) {
+        return appendChronicle(state, { kind: 'warning', message: 'Invalid plane id.' });
+      }
+      const chunks = cloneChunksMap(state.chunks);
+      const pos = worldToChunk(player.wx, player.wy);
+      getOrCreateChunk(chunks, state.worldSeed, pos.cx, pos.cy, action.planeId);
+      const planeDef = PLANE_DEFS[action.planeId];
+      next = appendChronicle(
+        {
+          ...state,
+          currentPlane: action.planeId,
+          chunks,
+        },
+        {
+          kind: 'discovery',
+          message: `Entered ${planeDef.name} (Qi x${planeDef.qiMult.toFixed(1)}).`,
+          wx: player.wx,
+          wy: player.wy,
+        },
+      );
+      break;
+    }
+
+    case 'TRIGGER_REINCARNATION': {
+      next = reincarnateIntoNextLifetime(state, action.causeOfDeath);
       break;
     }
 

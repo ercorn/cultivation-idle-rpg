@@ -5,6 +5,8 @@ import { assertSim } from '../invariants';
 import { assertFiniteNonNegative } from '../invariantsHelpers';
 import { CHUNK_TILES } from '../world/chunk';
 import { MAX_CHRONICLE_ENTRIES, type WorldState } from './state';
+import { MAX_LEGACY_ARCHIVE } from '../v3/legacy';
+import { isValidPlaneId } from '../v3/planes';
 
 export function validateWorldState(state: WorldState): void {
   assertSim(state.version === 2, 'invalid v2 version');
@@ -133,4 +135,10 @@ export function validateWorldState(state: WorldState): void {
     assertSim(Number.isInteger(qty) && qty >= 0, `item ${id} invalid qty`);
   }
   assertSim(Array.isArray(state.chronicle) && state.chronicle.length <= MAX_CHRONICLE_ENTRIES, 'chronicle exceeds max entries');
+  assertSim(isValidPlaneId(state.currentPlane), 'invalid currentPlane');
+  assertSim(Number.isInteger(state.generation) && state.generation >= 1, 'generation must be integer >= 1');
+  assertSim(
+    Array.isArray(state.legacyArchive) && state.legacyArchive.length <= MAX_LEGACY_ARCHIVE,
+    'legacyArchive exceeds max capacity',
+  );
 }

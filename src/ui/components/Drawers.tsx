@@ -11,6 +11,8 @@ import { getSkillXpToNext } from '../../sim/entities/skills';
 import type { WorldState } from '../../sim/v2/state';
 import type { PlayerTurnAction } from '../../sim/v2/turn';
 import { exportWorldString, importWorldString } from '../../storage/exportImport';
+import { PLANE_DEFS, type PlaneId } from '../../sim/v3/planes';
+import { WorldMapModal } from './WorldMapModal';
 
 export type DrawerTab = 'skills' | 'bag' | 'camp' | 'chronicle';
 
@@ -30,6 +32,7 @@ export function Drawers({
   const [activeTab, setActiveTab] = useState<DrawerTab>('chronicle');
   const [saveString, setSaveString] = useState('');
   const [importError, setImportError] = useState<string | null>(null);
+  const [showWorldMap, setShowWorldMap] = useState(false);
 
   const tabs: { id: DrawerTab; label: string }[] = [
     { id: 'skills', label: 'Skills' },
@@ -112,6 +115,43 @@ export function Drawers({
                   {getNormalizedPowerTier(world.cultivator.pathStages).toFixed(1)}/10.0
                 </span>
               </div>
+              <div>
+                Generation: <span className="font-mono text-parchment">#{world.generation}</span>
+              </div>
+              <div>
+                Plane:{' '}
+                <span className="font-mono text-jade">
+                  {PLANE_DEFS[world.currentPlane].name}
+                </span>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-1 rounded border border-ink-border bg-obsidian p-2 text-[11px]">
+              <button
+                type="button"
+                onClick={() => setShowWorldMap(true)}
+                className="rounded border border-gold/50 bg-gold/10 px-2 py-0.5 font-medium text-gold hover:bg-gold/20"
+              >
+                World Map
+              </button>
+              {([0, 1, 2, 3, 4] as PlaneId[]).map((pid) => (
+                <button
+                  key={pid}
+                  type="button"
+                  onClick={() => onAction({ type: 'SHIFT_PLANE', planeId: pid })}
+                  className={`rounded border px-1.5 py-0.5 ${
+                    world.currentPlane === pid
+                      ? 'border-jade bg-jade/20 text-jade'
+                      : 'border-ink-border bg-ink text-parchment-muted hover:text-parchment'
+                  }`}
+                >
+                  P{pid}
+                </button>
+              ))}
+              {world.legacyArchive.length > 0 && (
+                <span className="ml-auto font-mono text-parchment-muted">
+                  Legacy: {world.legacyArchive.length}
+                </span>
+              )}
             </div>
             {(() => {
               const activeTags = collectActiveTags(world.cultivator.activePaths);
@@ -406,6 +446,14 @@ export function Drawers({
           </div>
         )}
       </div>
+      {showWorldMap && (
+        <WorldMapModal
+          worldSeed={world.worldSeed}
+          playerWx={world.entities.slots[0]?.wx ?? 0}
+          playerWy={world.entities.slots[0]?.wy ?? 0}
+          onClose={() => setShowWorldMap(false)}
+        />
+      )}
     </section>
   );
 }
