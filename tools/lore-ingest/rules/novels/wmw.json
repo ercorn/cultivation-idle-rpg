@@ -1,0 +1,17 @@
+{
+  "category_overrides": {
+    "leylin": "character",
+    "leylin farlier": "character"
+  },
+  "wiki": {
+    "api_url": "https://warlock-of-the-magus-world.fandom.com/api.php",
+    "categories": [
+      "Cultivation",
+      "Spells",
+      "Meditation Technique",
+      "Technique",
+      "Warlock Bloodline",
+      "Artifacts"
+    ]
+  }
+}

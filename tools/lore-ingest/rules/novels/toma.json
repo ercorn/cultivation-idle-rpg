@@ -1,0 +1,15 @@
+{
+  "category_overrides": {
+    "lucien": "character",
+    "lucien evans": "character",
+    "natasha": "character"
+  },
+  "wiki": {
+    "api_url": "https://throne-of-magical-arcana.fandom.com/api.php",
+    "categories": [
+      "Cultivation",
+      "Schools of Magic",
+      "Items"
+    ]
+  }
+}

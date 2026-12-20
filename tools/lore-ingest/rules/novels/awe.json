@@ -1,0 +1,18 @@
+{
+  "category_overrides": {
+    "bai xiaochun": "character",
+    "mistress red-dust": "character",
+    "heavenspan realm": "location",
+    "eternal immortal domains": "location"
+  },
+  "wiki": {
+    "api_url": "https://a-will-eternal.fandom.com/api.php",
+    "categories": [
+      "Cultivation",
+      "Daoist Magics",
+      "Techniques",
+      "Pills",
+      "Items"
+    ]
+  }
+}

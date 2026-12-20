@@ -1,0 +1,16 @@
+{
+  "category_overrides": {
+    "klein moretti": "character",
+    "dark angel sasrir": "character",
+    "sefirah castle": "location"
+  },
+  "wiki": {
+    "api_url": "https://lordofthemysteries.fandom.com/api.php",
+    "categories": [
+      "Abilities",
+      "Above the Sequence",
+      "Book One Low Sequence",
+      "Book One Mid Sequence"
+    ]
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "category_overrides": {
+    "meng hao": "character",
+    "mountain and sea realm": "location",
+    "southern domain": "location",
+    "windswept realm": "location",
+    "ancient realm": "location",
+    "paragon bridge": "location"
+  },
+  "wiki": {
+    "api_url": "https://i-shall-seal-the-heavens.fandom.com/api.php",
+    "categories": [
+      "Cultivation Realms",
+      "Daoist Magics",
+      "Divine Abilities",
+      "Body Cultivation Techniques",
+      "Fist Techniques",
+      "Magical Treasures",
+      "Pill"
+    ]
+  }
+}

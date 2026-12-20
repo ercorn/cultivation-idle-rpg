@@ -13,6 +13,7 @@ from lore_ingest.query import build_evidence_dossier, format_dossier_markdown, g
 from lore_ingest.rules import load_rules
 from lore_ingest.timeline import build_timeline
 from lore_ingest.verify import verify_card
+from lore_ingest.wiki_audit import audit_against_wiki
 
 
 def _default_repo_root() -> Path:
@@ -86,6 +87,11 @@ def main(argv: list[str] | None = None) -> int:
     p_terms.add_argument("--novel", required=True)
     p_terms.add_argument("--category", default=None)
     p_terms.add_argument("--limit", type=int, default=25)
+
+    p_wa = sub.add_parser("wiki-audit", help="Audit mined terms against MediaWiki categories")
+    p_wa.add_argument("--novel", required=True)
+    p_wa.add_argument("--write-seeds", action="store_true")
+    p_wa.add_argument("--max-pages", type=int, default=4)
 
     args = parser.parse_args(argv)
     conn = init_db(args.db)
@@ -181,6 +187,21 @@ def main(argv: list[str] | None = None) -> int:
             params.append(args.limit)
             rows = [dict(r) for r in conn.execute(sql, params).fetchall()]
             print(json.dumps(rows, indent=2))
+        elif args.cmd == "wiki-audit":
+            validate_slug(args.novel)
+            rules = load_rules(args.rules_dir, novel_slug=args.novel)
+            if not rules.wiki_api_url or not rules.wiki_categories:
+                parser.error(f"No wiki config found in rules/novels/{args.novel}.json")
+            seed_path = (args.data_dir / "seeds" / f"{args.novel}.txt") if args.write_seeds else None
+            report = audit_against_wiki(
+                conn,
+                novel_slug=args.novel,
+                api_url=rules.wiki_api_url,
+                categories=rules.wiki_categories,
+                write_seeds_path=seed_path,
+                max_pages_per_category=args.max_pages,
+            )
+            print(json.dumps(report, indent=2))
     finally:
         conn.close()
     return 0

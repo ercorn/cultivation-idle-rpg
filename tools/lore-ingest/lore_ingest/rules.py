@@ -31,6 +31,8 @@ class RulePack:
     blocklist: frozenset[str] = field(default_factory=frozenset)
     category_overrides: dict[str, str] = field(default_factory=dict)
     manual_terms: tuple[dict, ...] = field(default_factory=tuple)
+    wiki_api_url: str | None = None
+    wiki_categories: tuple[str, ...] = field(default_factory=tuple)
 
 
 def _merge_unique_list(base: list[str], extra: list[str]) -> list[str]:
@@ -71,6 +73,11 @@ def _deep_merge_rules(base: dict, override: dict) -> dict:
     if "aliases" in override:
         aliases = merged.setdefault("aliases", {})
         aliases.update(override["aliases"])
+    if "category_overrides" in override:
+        overrides = merged.setdefault("category_overrides", {})
+        overrides.update(override["category_overrides"])
+    if "wiki" in override:
+        merged["wiki"] = override["wiki"]
     return merged
 
 
@@ -92,8 +99,13 @@ def load_rules(
 
     aliases: dict[str, str] = dict(merged.get("aliases", {}))
     blocklist: set[str] = set()
-    category_overrides: dict[str, str] = {}
+    category_overrides: dict[str, str] = {
+        k.strip().lower(): v for k, v in merged.get("category_overrides", {}).items()
+    }
     manual_terms: list[dict] = []
+    wiki_cfg = merged.get("wiki") or {}
+    wiki_api_url: str | None = wiki_cfg.get("api_url")
+    wiki_categories: tuple[str, ...] = tuple(wiki_cfg.get("categories", []))
 
     if curated_path and Path(curated_path).exists():
         curated = json.loads(Path(curated_path).read_text(encoding="utf-8"))
@@ -152,4 +164,6 @@ def load_rules(
         blocklist=frozenset(blocklist),
         category_overrides=category_overrides,
         manual_terms=tuple(manual_terms),
+        wiki_api_url=wiki_api_url,
+        wiki_categories=wiki_categories,
     )
