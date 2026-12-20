@@ -13,6 +13,7 @@ import type { PlayerTurnAction } from '../../sim/v2/turn';
 import { exportWorldString, importWorldString } from '../../storage/exportImport';
 import { PLANE_DEFS, type PlaneId } from '../../sim/v3/planes';
 import { WorldMapModal } from './WorldMapModal';
+import { ARCS_V3 } from '../../sim/data/v3/arcs';
 
 export type DrawerTab = 'skills' | 'bag' | 'camp' | 'chronicle';
 
@@ -408,6 +409,63 @@ export function Drawers({
                 </div>
               ))}
             </div>
+
+            <div className="space-y-1.5 rounded border border-ink-border bg-obsidian p-2 text-[11px]">
+              <div className="font-semibold text-gold">Notable Figures ({world.notableNpcs.length})</div>
+              {world.notableNpcs.map((npc) => (
+                <div key={npc.id} className="flex flex-wrap items-center justify-between gap-1 border-b border-ink-border/50 pb-1 last:border-0 last:pb-0">
+                  <div>
+                    <span className="font-medium text-parchment">{npc.name}</span>{' '}
+                    <span className="text-parchment-muted">({npc.role} · T{npc.powerTier.toFixed(1)})</span>
+                    <div className="text-[10px] text-parchment-muted">
+                      Favor {npc.favor} · Grudge {npc.grudge} · Memories {npc.memories.length}
+                    </div>
+                  </div>
+                  <div className="flex gap-1">
+                    {(['greet', 'gift', 'spar'] as const).map((kind) => (
+                      <button
+                        key={kind}
+                        type="button"
+                        onClick={() => onAction({ type: 'INTERACT_NPC', npcId: npc.id, interactionKind: kind })}
+                        className="rounded border border-ink-border bg-ink px-1.5 py-0.5 capitalize text-parchment hover:border-gold"
+                      >
+                        {kind}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {world.activeArcs.length > 0 && (
+              <div className="space-y-1.5 rounded border border-jade/40 bg-obsidian p-2 text-[11px]">
+                <div className="font-semibold text-jade">Active World Arcs ({world.activeArcs.length})</div>
+                {world.activeArcs.map((arc) => {
+                  const def = ARCS_V3[arc.arcDefId];
+                  const stage = def?.stages[arc.stageIndex];
+                  if (!def || !stage) return null;
+                  return (
+                    <div key={arc.id} className="space-y-1 border-b border-ink-border/50 pb-1 last:border-0 last:pb-0">
+                      <div className="font-medium text-parchment">
+                        {def.name} <span className="text-parchment-muted">— {stage.label}</span>
+                      </div>
+                      <div className="flex flex-wrap gap-1">
+                        {stage.choices.map((c) => (
+                          <button
+                            key={c.id}
+                            type="button"
+                            onClick={() => onAction({ type: 'RESOLVE_ARC_CHOICE', arcInstanceId: arc.id, choiceId: c.id })}
+                            className="rounded border border-jade/50 bg-ink px-1.5 py-0.5 text-jade hover:border-gold hover:text-gold"
+                          >
+                            {c.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
 
             <div className="rounded border border-ink-border bg-obsidian p-2">
               <div className="mb-1.5 font-semibold text-parchment">Export / Import (CIRPG2:)</div>

@@ -3,7 +3,9 @@ import { CHUNK_TILES, generateChunk, type WorldChunk } from '../world/chunk';
 import { computeVisibility } from '../world/los';
 import { validateWorldState } from './invariants';
 import { CURRENT_V2_VERSION, createInitialWorldState, type WorldState } from './state';
+import { MAX_ACTIVE_ARCS } from '../v3/arcs';
 import { MAX_LEGACY_ARCHIVE } from '../v3/legacy';
+import { MAX_NOTABLE_NPCS, MAX_NPC_MEMORIES } from '../v3/npcs';
 import { isValidPlaneId } from '../v3/planes';
 
 export interface SerializedChunk {
@@ -197,6 +199,50 @@ export function migrateWorldState(raw: unknown): WorldState {
           )
           .slice(-MAX_LEGACY_ARCHIVE)
       : [],
+    activeArcs: Array.isArray(raw.activeArcs)
+      ? raw.activeArcs
+          .filter(
+            (a): a is WorldState['activeArcs'][number] =>
+              isPlainRecord(a) &&
+              typeof a.id === 'string' &&
+              typeof a.arcDefId === 'string' &&
+              typeof a.stageIndex === 'number' &&
+              Number.isInteger(a.stageIndex) &&
+              a.stageIndex >= 0 &&
+              typeof a.elapsedHours === 'number' &&
+              Number.isFinite(a.elapsedHours) &&
+              a.elapsedHours >= 0 &&
+              typeof a.mx === 'number' &&
+              Number.isInteger(a.mx) &&
+              typeof a.my === 'number' &&
+              Number.isInteger(a.my),
+          )
+          .slice(0, MAX_ACTIVE_ARCS)
+      : [],
+    notableNpcs: Array.isArray(raw.notableNpcs)
+      ? raw.notableNpcs
+          .filter(
+            (n): n is WorldState['notableNpcs'][number] =>
+              isPlainRecord(n) &&
+              typeof n.id === 'string' &&
+              typeof n.name === 'string' &&
+              typeof n.powerTier === 'number' &&
+              Number.isFinite(n.powerTier) &&
+              n.powerTier >= 0 &&
+              n.powerTier <= 10 &&
+              typeof n.favor === 'number' &&
+              Number.isFinite(n.favor) &&
+              n.favor >= -100 &&
+              n.favor <= 100 &&
+              typeof n.grudge === 'number' &&
+              Number.isFinite(n.grudge) &&
+              n.grudge >= 0 &&
+              n.grudge <= 100 &&
+              Array.isArray(n.memories),
+          )
+          .map((n) => ({ ...n, memories: n.memories.slice(-MAX_NPC_MEMORIES) }))
+          .slice(0, MAX_NOTABLE_NPCS)
+      : base.notableNpcs,
   };
 
   validateWorldState(candidate);

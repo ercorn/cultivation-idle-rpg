@@ -13,6 +13,8 @@ import {
 } from '../world/chunk';
 import { computeVisibility } from '../world/los';
 import { createInitialWeather, type WeatherState } from '../world/weather';
+import type { ActiveArcInstance } from '../v3/arcs';
+import { seedInitialNotableNpcs, type NotableNpc } from '../v3/npcs';
 import type { FoundationGrade } from '../v3/hooks';
 import type { LegacyRecord } from '../v3/legacy';
 import type { PlaneId } from '../v3/planes';
@@ -84,6 +86,8 @@ export interface WorldState {
   currentPlane: PlaneId;
   generation: number;
   legacyArchive: LegacyRecord[];
+  activeArcs: ActiveArcInstance[];
+  notableNpcs: NotableNpc[];
 }
 
 export function appendChronicle(
@@ -202,6 +206,8 @@ export function createInitialWorldState(seed = 0x517cc1b7, savedAtMs = 0): World
     currentPlane: 0,
     generation: 1,
     legacyArchive: [],
+    activeArcs: [],
+    notableNpcs: seedInitialNotableNpcs(worldSeed),
     chronicle: [
       {
         tick: 0,

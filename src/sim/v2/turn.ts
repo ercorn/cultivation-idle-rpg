@@ -15,6 +15,8 @@ import { collectActiveTags, getNormalizedPowerTier } from '../v3/paths';
 import { evaluateTagInteractions } from '../v3/tagMatrix';
 import { reincarnateIntoNextLifetime } from '../v3/legacy';
 import { PLANE_DEFS, isValidPlaneId, type PlaneId } from '../v3/planes';
+import { resolveArcChoice } from '../v3/arcs';
+import { recordNpcInteraction, type NpcInteractionKind } from '../v3/npcs';
 import {
   MAX_ENTITIES,
   StatusBit,
@@ -45,6 +47,8 @@ export type PlayerTurnAction =
   | { type: 'ETCH_FORMATION'; centerWx: number; centerWy: number; radius?: number }
   | { type: 'SHIFT_PLANE'; planeId: PlaneId }
   | { type: 'TRIGGER_REINCARNATION'; causeOfDeath: string }
+  | { type: 'INTERACT_NPC'; npcId: string; interactionKind: NpcInteractionKind }
+  | { type: 'RESOLVE_ARC_CHOICE'; arcInstanceId: string; choiceId: string }
   | { type: 'END_TURN' };
 
 function computePlayerAtk(state: WorldState): number {
@@ -927,6 +931,26 @@ export function stepTurn(inputState: WorldState, action: PlayerTurnAction): Worl
 
     case 'TRIGGER_REINCARNATION': {
       next = reincarnateIntoNextLifetime(state, action.causeOfDeath);
+      break;
+    }
+
+    case 'INTERACT_NPC': {
+      const idx = state.notableNpcs.findIndex((n) => n.id === action.npcId);
+      if (idx === -1) {
+        return appendChronicle(state, { kind: 'warning', message: 'NPC not found.' });
+      }
+      const res = recordNpcInteraction(state.notableNpcs[idx]!, action.interactionKind, state.worldTick);
+      const nextNpcs = [...state.notableNpcs];
+      nextNpcs[idx] = res.npc;
+      next = appendChronicle(
+        { ...state, notableNpcs: nextNpcs },
+        { kind: 'info', message: `${res.npc.name}: ${res.reply}` },
+      );
+      break;
+    }
+
+    case 'RESOLVE_ARC_CHOICE': {
+      next = resolveArcChoice(state, action.arcInstanceId, action.choiceId);
       break;
     }
 

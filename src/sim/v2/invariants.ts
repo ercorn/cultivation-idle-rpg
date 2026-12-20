@@ -5,7 +5,9 @@ import { assertSim } from '../invariants';
 import { assertFiniteNonNegative } from '../invariantsHelpers';
 import { CHUNK_TILES } from '../world/chunk';
 import { MAX_CHRONICLE_ENTRIES, type WorldState } from './state';
+import { MAX_ACTIVE_ARCS } from '../v3/arcs';
 import { MAX_LEGACY_ARCHIVE } from '../v3/legacy';
+import { MAX_NOTABLE_NPCS, MAX_NPC_MEMORIES } from '../v3/npcs';
 import { isValidPlaneId } from '../v3/planes';
 
 export function validateWorldState(state: WorldState): void {
@@ -150,5 +152,30 @@ export function validateWorldState(state: WorldState): void {
     assertSim(typeof rec.causeOfDeath === 'string', `legacyArchive[${i}].causeOfDeath invalid`);
     assertSim(Number.isInteger(rec.finalWx) && Number.isInteger(rec.finalWy), `legacyArchive[${i}] coords invalid`);
     assertSim(typeof rec.primaryPath === 'string', `legacyArchive[${i}].primaryPath invalid`);
+  }
+  assertSim(
+    Array.isArray(state.activeArcs) && state.activeArcs.length <= MAX_ACTIVE_ARCS,
+    'activeArcs exceeds max capacity',
+  );
+  for (let i = 0; i < state.activeArcs.length; i++) {
+    const a = state.activeArcs[i];
+    assertSim(a !== null && typeof a === 'object', `activeArcs[${i}] invalid`);
+    assertSim(typeof a.id === 'string' && typeof a.arcDefId === 'string', `activeArcs[${i}] ids invalid`);
+    assertSim(Number.isInteger(a.stageIndex) && a.stageIndex >= 0, `activeArcs[${i}].stageIndex invalid`);
+    assertFiniteNonNegative(a.elapsedHours, `activeArcs[${i}].elapsedHours`);
+    assertSim(Number.isInteger(a.mx) && Number.isInteger(a.my), `activeArcs[${i}] coords invalid`);
+  }
+  assertSim(
+    Array.isArray(state.notableNpcs) && state.notableNpcs.length <= MAX_NOTABLE_NPCS,
+    'notableNpcs exceeds max capacity',
+  );
+  for (let i = 0; i < state.notableNpcs.length; i++) {
+    const n = state.notableNpcs[i];
+    assertSim(n !== null && typeof n === 'object', `notableNpcs[${i}] invalid`);
+    assertSim(typeof n.id === 'string' && typeof n.name === 'string', `notableNpcs[${i}] ids invalid`);
+    assertSim(Number.isFinite(n.powerTier) && n.powerTier >= 0 && n.powerTier <= 10, `notableNpcs[${i}].powerTier invalid`);
+    assertSim(Number.isFinite(n.favor) && n.favor >= -100 && n.favor <= 100, `notableNpcs[${i}].favor invalid`);
+    assertSim(Number.isFinite(n.grudge) && n.grudge >= 0 && n.grudge <= 100, `notableNpcs[${i}].grudge invalid`);
+    assertSim(Array.isArray(n.memories) && n.memories.length <= MAX_NPC_MEMORIES, `notableNpcs[${i}].memories invalid`);
   }
 }
