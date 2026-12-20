@@ -36,6 +36,7 @@ export function applyFoundationBreakthrough(
       cultivator: {
         ...state.cultivator,
         foundationQuality: nextQuality,
+        foundationGrade: grade,
       },
     },
     {
@@ -160,6 +161,7 @@ export function observeCognitiveWorld(
   const instGain = paradigmShock ? 12 : 0;
   const stabilityDelta = paradigmShock ? -15 : 2;
   const nextInst = clamp(state.cultivator.instability + instGain, 0, 100);
+  const nextStability = clamp(state.cultivator.cognitiveStability + stabilityDelta, 0, 100);
 
   const nextState = appendChronicle(
     {
@@ -169,6 +171,7 @@ export function observeCognitiveWorld(
         ...state.cultivator,
         comprehension: nextComp,
         instability: nextInst,
+        cognitiveStability: nextStability,
       },
     },
     {
@@ -208,6 +211,7 @@ export function attemptAstralGateBond(
     100,
   );
 
+  const nextLayer = succeeded ? safeTarget : Math.max(0, safeTarget - 1);
   const nextState = appendChronicle(
     {
       ...state,
@@ -216,6 +220,9 @@ export function attemptAstralGateBond(
       cultivator: {
         ...state.cultivator,
         instability: nextInst,
+        astralLayer: succeeded
+          ? Math.max(state.cultivator.astralLayer, nextLayer)
+          : state.cultivator.astralLayer,
       },
     },
     {
@@ -230,7 +237,7 @@ export function attemptAstralGateBond(
     state: nextState,
     succeeded,
     backlashDamage,
-    nextLayer: succeeded ? safeTarget : Math.max(0, safeTarget - 1),
+    nextLayer,
   };
 }
 

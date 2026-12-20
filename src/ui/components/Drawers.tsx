@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { ITEMS_TABLE } from '../../sim/data/v2/items';
+import { isTerrainWalkable } from '../../sim/data/v2/surfaces';
 import { ABILITIES_V3 } from '../../sim/data/v3/abilities';
 import { PATHS_V3 } from '../../sim/data/v3/paths';
 import { collectActiveTags, getNormalizedPowerTier } from '../../sim/v3/paths';
 import { evaluateTagInteractions } from '../../sim/v3/tagMatrix';
+import { chunkKey, worldToChunk } from '../../sim/world/chunk';
 import { PRACTICE_DEFS, PROTO_SKILLS, type ProtoSkillId } from '../../sim/data/v2/skills';
 import { getSkillXpToNext } from '../../sim/entities/skills';
 import type { WorldState } from '../../sim/v2/state';
@@ -163,23 +165,67 @@ export function Drawers({
                   )}
                   <div className="pt-1 font-semibold text-parchment-muted">v3 Abilities</div>
                   <div className="flex flex-wrap gap-1">
-                    {Object.values(ABILITIES_V3).map((ab) => (
-                      <button
-                        key={ab.id}
-                        type="button"
-                        onClick={() =>
-                          onAction({
-                            type: 'CAST_V3_ABILITY',
-                            abilityId: ab.id,
-                            targetWx: player?.wx ?? 0,
-                            targetWy: player?.wy ?? 0,
-                          })
+                    {Object.values(ABILITIES_V3).map((ab) => {
+                      const px = player?.wx ?? 0;
+                      const py = player?.wy ?? 0;
+                      let target: { wx: number; wy: number } | null = null;
+                      if (ab.targeting.shape === 'self') {
+                        target = { wx: px, wy: py };
+                      } else if (ab.ops.some((o) => o.op === 'DISPLACE' && o.mode === 'blink')) {
+                        const candidates = [
+                          [px + 1, py],
+                          [px - 1, py],
+                          [px, py + 1],
+                          [px, py - 1],
+                        ] as const;
+                        for (const [cx, cy] of candidates) {
+                          const pos = worldToChunk(cx, cy);
+                          const ch = world.chunks.get(chunkKey(pos.cx, pos.cy));
+                          if (ch && isTerrainWalkable(ch.terrain[pos.idx]!)) {
+                            target = { wx: cx, wy: cy };
+                            break;
+                          }
                         }
-                        className="rounded border border-ink-border bg-ink px-1.5 py-0.5 text-parchment hover:border-gold"
-                      >
-                        {ab.name}
-                      </button>
-                    ))}
+                      } else if (ab.ops.some((o) => o.op === 'SUMMON_ENTITY')) {
+                        target = { wx: px + 1, wy: py };
+                      } else {
+                        let bestDist = Infinity;
+                        for (let i = 1; i < world.entities.slots.length; i++) {
+                          const e = world.entities.slots[i];
+                          if (!e || e.hp <= 0 || e.faction === 'summon') continue;
+                          const dist = Math.max(Math.abs(e.wx - px), Math.abs(e.wy - py));
+                          if (dist <= ab.targeting.range && dist < bestDist) {
+                            bestDist = dist;
+                            target = { wx: e.wx, wy: e.wy };
+                          }
+                        }
+                      }
+                      const disabled = target === null;
+                      return (
+                        <button
+                          key={ab.id}
+                          type="button"
+                          disabled={disabled}
+                          title={disabled ? 'No target in range' : `${ab.name} (${ab.slot})`}
+                          onClick={() => {
+                            if (!target) return;
+                            onAction({
+                              type: 'CAST_V3_ABILITY',
+                              abilityId: ab.id,
+                              targetWx: target.wx,
+                              targetWy: target.wy,
+                            });
+                          }}
+                          className={`rounded border border-ink-border bg-ink px-1.5 py-0.5 ${
+                            disabled
+                              ? 'cursor-not-allowed text-parchment-muted/50'
+                              : 'text-parchment hover:border-gold'
+                          }`}
+                        >
+                          {ab.name}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               );

@@ -6,6 +6,7 @@ import {
 import {
   MAX_ENTITIES,
   StatusBit,
+  despawnEntity,
   getEntitySlotAt,
   spawnEntity,
   type EntitySlot,
@@ -13,7 +14,7 @@ import {
 import { appendChronicle, markChunkDirty, type WorldState } from '../v2/state';
 import { chunkKey, cloneChunksMap, getOrCreateChunk, worldToChunk } from '../world/chunk';
 import { applySurfaceReaction } from '../world/surfaces';
-import type { AffinityTag } from './paths';
+import { collectActiveTags, getNormalizedPowerTier, type AffinityTag } from './paths';
 import { evaluateTagInteractions } from './tagMatrix';
 
 export type EffectOp =
@@ -124,7 +125,7 @@ export function runEffectOps(
   targetWx: number,
   targetWy: number,
   ops: readonly EffectOp[],
-  abilityTags: readonly AffinityTag[] = [],
+  _abilityTags: readonly AffinityTag[] = [],
 ): WorldState {
   if (actorSlot < 0 || actorSlot >= MAX_ENTITIES || !state.entities.slots[actorSlot]) {
     return state;
@@ -150,9 +151,10 @@ export function runEffectOps(
     return current.chunks;
   };
 
+  const activeTags = collectActiveTags(current.cultivator.activePaths);
   const interactions = evaluateTagInteractions(
-    abilityTags,
-    Math.max(1, abilityTags.length),
+    activeTags,
+    current.cultivator.activePaths.length,
     current.cultivator.bloodlineId ? 1 : 0,
   );
 
@@ -174,11 +176,20 @@ export function runEffectOps(
         if (effect.elevationMult && effect.elevationMult > 0) {
           rawDmg *= effect.elevationMult;
         }
-        const mitigated = Math.max(0, Math.round(rawDmg));
+        let mitigated = Math.max(0, Math.round(rawDmg));
+        if (rawDmg > 0 && effect.element === 'physical') {
+          mitigated = Math.max(1, Math.round(rawDmg - Math.floor(target.def * 0.5)));
+        } else if (rawDmg > 0 && effect.element === 'qi') {
+          mitigated = Math.max(1, Math.round(rawDmg - Math.floor(target.def * 0.25)));
+        }
         target.hp = clamp(target.hp - mitigated, 0, target.maxHp);
         slots[targetIdx] = target;
+        let nextEntities = { ...current.entities, slots };
+        if (targetIdx > 0 && target.hp <= 0) {
+          nextEntities = despawnEntity(nextEntities, targetIdx);
+        }
         current = appendChronicle(
-          { ...current, entities: { ...current.entities, slots } },
+          { ...current, entities: nextEntities },
           {
             kind: 'combat',
             message: `${actor.kind} deals ${mitigated} ${effect.element} dmg to ${target.kind}.`,
@@ -281,15 +292,18 @@ export function runEffectOps(
 
       case 'DISPLACE': {
         const dist = Math.max(1, Math.min(8, Math.floor(effect.distance)));
+        const chunks = ensureClonedChunks();
         if (effect.mode === 'blink') {
           const pos = worldToChunk(targetWx, targetWy);
-          const ch = getOrCreateChunk(current.chunks, current.worldSeed, pos.cx, pos.cy);
+          const ch = getOrCreateChunk(chunks, current.worldSeed, pos.cx, pos.cy);
           const occupied = getEntitySlotAt(current.entities, targetWx, targetWy) !== -1;
           if (isTerrainWalkable(ch.terrain[pos.idx]!) && !occupied) {
             actor.wx = targetWx;
             actor.wy = targetWy;
             slots[actorSlot] = actor;
-            current = { ...current, entities: { ...current.entities, slots } };
+            current = { ...current, chunks, entities: { ...current.entities, slots } };
+          } else {
+            current = { ...current, chunks };
           }
           break;
         }
@@ -307,7 +321,7 @@ export function runEffectOps(
           const nx = curX + dx * dirSign;
           const ny = curY + dy * dirSign;
           const pos = worldToChunk(nx, ny);
-          const ch = getOrCreateChunk(current.chunks, current.worldSeed, pos.cx, pos.cy);
+          const ch = getOrCreateChunk(chunks, current.worldSeed, pos.cx, pos.cy);
           const blocked = !isTerrainWalkable(ch.terrain[pos.idx]!);
           const occ = getEntitySlotAt({ ...current.entities, slots }, nx, ny) !== -1;
           if (blocked || occ) {
@@ -323,7 +337,11 @@ export function runEffectOps(
           target.hp = clamp(target.hp - 4, 0, target.maxHp);
         }
         slots[targetIdx] = target;
-        current = { ...current, entities: { ...current.entities, slots } };
+        let nextEntities = { ...current.entities, slots };
+        if (targetIdx > 0 && target.hp <= 0) {
+          nextEntities = despawnEntity(nextEntities, targetIdx);
+        }
+        current = { ...current, chunks, entities: nextEntities };
         break;
       }
 
@@ -408,12 +426,15 @@ export function runEffectOps(
 
       case 'AURA_SUPPRESS': {
         const r = Math.max(1, Math.min(12, Math.floor(effect.radius)));
+        const actorTier =
+          actorSlot === 0 ? getNormalizedPowerTier(current.cultivator.pathStages) : 0;
         let suppressedCount = 0;
         for (let i = 1; i < MAX_ENTITIES; i++) {
           const e = slots[i];
           if (!e || e.hp <= 0 || i === actorSlot || e.faction === 'summon') continue;
           const dist = Math.max(Math.abs(e.wx - targetWx), Math.abs(e.wy - targetWy));
-          if (dist <= r) {
+          const targetTier = Math.max(0, Math.floor(e.maxHp / 40));
+          if (dist <= r && actorTier - targetTier >= effect.tierAdvantageRequired) {
             slots[i] = {
               ...e,
               statusMask: e.statusMask | StatusBit.Chilled,

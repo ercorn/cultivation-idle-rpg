@@ -11,7 +11,7 @@ import {
   etchFormationArray,
   synthesizeBloodline,
 } from '../v3/hooks';
-import { collectActiveTags } from '../v3/paths';
+import { collectActiveTags, getNormalizedPowerTier } from '../v3/paths';
 import { evaluateTagInteractions } from '../v3/tagMatrix';
 import {
   MAX_ENTITIES,
@@ -771,7 +771,23 @@ export function stepTurn(inputState: WorldState, action: PlayerTurnAction): Worl
       if (!def) {
         return appendChronicle(state, { kind: 'warning', message: `Unknown v3 ability: ${action.abilityId}.` });
       }
-      const qiCost = def.costs.qi ?? 0;
+      if (!Number.isInteger(action.targetWx) || !Number.isInteger(action.targetWy)) {
+        return appendChronicle(state, { kind: 'warning', message: 'Target coordinates must be integers.' });
+      }
+      if (def.slot === 'action' && !state.turnEconomy.hasAction) {
+        return appendChronicle(state, { kind: 'warning', message: 'No Main Action left.' });
+      }
+      if (def.slot === 'swift' && !state.turnEconomy.hasSwift) {
+        return appendChronicle(state, { kind: 'warning', message: 'No Swift Action left.' });
+      }
+      const actorTier = getNormalizedPowerTier(state.cultivator.pathStages);
+      if (actorTier < def.minTier) {
+        return appendChronicle(state, {
+          kind: 'warning',
+          message: `Requires Power Tier ${def.minTier.toFixed(1)} to cast ${def.name}.`,
+        });
+      }
+      const qiCost = (def.costs.qi ?? 0) + (def.costs.spirituality ?? 0);
       const staminaCost = def.costs.stamina ?? 0;
       const hpCost = def.costs.hp ?? 0;
       if (player.qi < qiCost || player.stamina < staminaCost || player.hp <= hpCost) {
@@ -780,6 +796,13 @@ export function stepTurn(inputState: WorldState, action: PlayerTurnAction): Worl
       const range = Math.max(Math.abs(action.targetWx - player.wx), Math.abs(action.targetWy - player.wy));
       if (range > def.targeting.range) {
         return appendChronicle(state, { kind: 'warning', message: `${def.name} target out of range.` });
+      }
+      if (def.targeting.requiresLoS && (action.targetWx !== player.wx || action.targetWy !== player.wy)) {
+        const tPos = worldToChunk(action.targetWx, action.targetWy);
+        const tChunk = state.chunks.get(chunkKey(tPos.cx, tPos.cy));
+        if (tChunk && tChunk.visibility[tPos.idx] !== 2) {
+          return appendChronicle(state, { kind: 'warning', message: 'Target not in line of sight.' });
+        }
       }
       const slots = [...state.entities.slots];
       slots[0] = {
@@ -790,6 +813,11 @@ export function stepTurn(inputState: WorldState, action: PlayerTurnAction): Worl
       };
       const spentState: WorldState = {
         ...state,
+        turnEconomy: {
+          ...state.turnEconomy,
+          hasAction: def.slot === 'action' ? false : state.turnEconomy.hasAction,
+          hasSwift: def.slot === 'swift' ? false : state.turnEconomy.hasSwift,
+        },
         entities: { ...state.entities, slots },
       };
       next = runEffectOps(spentState, 0, action.targetWx, action.targetWy, def.ops, def.tags);
@@ -840,13 +868,7 @@ export function stepTurn(inputState: WorldState, action: PlayerTurnAction): Worl
       };
       const graded = applyFoundationBreakthrough(baseState, 0);
       next = appendChronicle(
-        {
-          ...graded.state,
-          cultivator: {
-            ...graded.state.cultivator,
-            foundationGrade: graded.grade,
-          },
-        },
+        graded.state,
         {
           kind: 'discovery',
           message: `Advanced ${pathDef.name} to ${nextStage.label} (Tier ${nextStage.powerTier.toFixed(1)}).`,

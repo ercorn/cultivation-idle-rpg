@@ -81,4 +81,39 @@ describe('v3 Slice 1 kernel integration', () => {
     expect(roundTripped.cultivator.bloodlineId).toBe('star_serpent');
     validateWorldState(roundTripped);
   });
+
+  it('rejects non-integer CAST_V3_ABILITY targets and consumes action economy', () => {
+    let state = createInitialWorldState(789);
+    const slots = [...state.entities.slots];
+    slots[0] = { ...slots[0]!, qi: 30, qiCap: 50 };
+    state = { ...state, entities: { ...state.entities, slots } };
+
+    // Non-integer coordinates rejected safely
+    const badCoord = stepTurn(state, {
+      type: 'CAST_V3_ABILITY',
+      abilityId: 'star_step_blink',
+      targetWx: 0.5,
+      targetWy: 0,
+    });
+    expect(badCoord.entities.slots[0]!.wx).toBe(0);
+    expect(badCoord.chronicle.some((e) => e.message.includes('integers'))).toBe(true);
+    validateWorldState(badCoord);
+
+    // Action ability consumes hasAction and rejects a second action cast on the same turn
+    const afterFirst = stepTurn(state, {
+      type: 'CAST_V3_ABILITY',
+      abilityId: 'cinder_rune_field',
+      targetWx: 2,
+      targetWy: 0,
+    });
+    expect(afterFirst.turnEconomy.hasAction).toBe(false);
+    const afterSecond = stepTurn(afterFirst, {
+      type: 'CAST_V3_ABILITY',
+      abilityId: 'cinder_rune_field',
+      targetWx: 2,
+      targetWy: 0,
+    });
+    expect(afterSecond.chronicle.some((e) => e.message.includes('No Main Action'))).toBe(true);
+    validateWorldState(afterSecond);
+  });
 });

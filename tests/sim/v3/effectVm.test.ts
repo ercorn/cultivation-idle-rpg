@@ -175,4 +175,40 @@ describe('v3 EffectOp[] Ability VM', () => {
     expect(next.entities.slots[0]!.hp).toBeLessThan(base.entities.slots[0]!.hp);
     validateWorldState(next);
   });
+
+  it('does not mutate caller chunks map when DISPLACE blinks into an ungenerated chunk', () => {
+    const base = createInitialWorldState(202);
+    const origSize = base.chunks.size;
+    const origKeys = Array.from(base.chunks.keys());
+
+    const next = runEffectOps(
+      base,
+      0,
+      40,
+      40,
+      [{ op: 'DISPLACE', mode: 'blink', distance: 8 }],
+      ['astral'],
+    );
+    expect(base.chunks.size).toBe(origSize);
+    expect(Array.from(base.chunks.keys())).toEqual(origKeys);
+    expect(next.chunks).not.toBe(base.chunks);
+    validateWorldState(next);
+  });
+
+  it('despawns defeated non-player entities on lethal DAMAGE and decrements activeCount', () => {
+    const base = createInitialWorldState(303);
+    const enemy = base.entities.slots[1]!;
+    const prevCount = base.entities.activeCount;
+    const next = runEffectOps(
+      base,
+      0,
+      enemy.wx,
+      enemy.wy,
+      [{ op: 'DAMAGE', amount: 999, element: 'physical' }],
+      ['flesh'],
+    );
+    expect(next.entities.slots[1]).toBeNull();
+    expect(next.entities.activeCount).toBe(prevCount - 1);
+    validateWorldState(next);
+  });
 });

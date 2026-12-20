@@ -28,6 +28,7 @@ describe('v3 six bespoke mechanic hooks', () => {
     expect(upgraded.state.cultivator.foundationQuality).toBeGreaterThanOrEqual(base.cultivator.foundationQuality);
     expect(upgraded.state.cultivator.foundationQuality).toBeLessThanOrEqual(100);
     expect(upgraded.grade).toBe(evaluateFoundationGrade(upgraded.state.cultivator.foundationQuality));
+    expect(upgraded.state.cultivator.foundationGrade).toBe(upgraded.grade);
     validateWorldState(upgraded.state);
   });
 
@@ -72,6 +73,9 @@ describe('v3 six bespoke mechanic hooks', () => {
     const shocked = observeCognitiveWorld(base, 10, 1.0);
     expect(shocked.paradigmShock).toBe(true);
     expect(shocked.stabilityDelta).toBeLessThan(0);
+    expect(shocked.state.cultivator.cognitiveStability).toBe(
+      base.cultivator.cognitiveStability + shocked.stabilityDelta,
+    );
     expect(shocked.state.cultivator.instability).toBeGreaterThan(base.cultivator.instability);
     validateWorldState(shocked.state);
   });
@@ -85,6 +89,9 @@ describe('v3 six bespoke mechanic hooks', () => {
     const riskyBond = attemptAstralGateBond(base, 6);
     expect(riskyBond.backlashDamage).toBeGreaterThan(safeBond.backlashDamage);
     expect(riskyBond.state.entities.slots[0]!.hp).toBeGreaterThanOrEqual(0);
+    if (safeBond.succeeded) {
+      expect(safeBond.state.cultivator.astralLayer).toBeGreaterThanOrEqual(1);
+    }
     validateWorldState(riskyBond.state);
   });
 
