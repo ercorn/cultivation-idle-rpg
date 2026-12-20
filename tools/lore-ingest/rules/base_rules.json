@@ -8,7 +8,7 @@
     "It", "They", "We", "You", "I", "His", "Her", "Its", "Their", "Our", "Your", "My",
     "Yes", "No", "Not", "Just", "Only", "Even", "Still", "Also", "Very", "Too", "In",
     "On", "At", "To", "From", "With", "Without", "For", "Of", "By", "As", "Into", "Onto",
-    "Upon", "Under", "Over", "Between", "Through", "During", "Within", "Beyond", "Chapter",
+    "Upon", "Under", "Over", "Between", "Through", "During", "Within", "Beyond", "Inside", "Outside", "Chapter",
     "Elder", "Patriarch", "Master", "Senior", "Junior", "Brother", "Sister", "Young", "Sir",
     "Lady", "Lord", "Miss", "Mister", "Mr", "Mrs", "Ms", "Uncle", "Aunt", "Grandpa"
   ],
@@ -38,7 +38,7 @@
       "priority": 40,
       "suffixes": ["Realm", "Stage", "Layer", "Sequence", "Circle", "Boundary", "Domain", "Kalpa"],
       "hearst_patterns": [
-        "(?:broke through to|reached|advanced to|stepped into|entered|attained)\\s+(?:the\\s+)?((?:[A-Z][\\w'-]*)(?:\\s+(?:of|the|in|to|and|[A-Z][\\w'-]*|[0-9]+(?:st|nd|rd|th)?)){0,5})"
+        "(?:broke through to|advanced to|stepped into|attained)\\s+(?:the\\s+)?((?:[A-Z][\\w'-]*)(?:\\s+(?:of|the|in|to|and|[A-Z][\\w'-]*|[0-9]+(?:st|nd|rd|th)?)){0,5})"
       ],
       "exclude_phrases": ["Early Stage", "Mid Stage", "Late Stage", "Peak Stage", "Next Stage", "First Layer", "Second Layer"]
     },
@@ -46,7 +46,7 @@
       "priority": 35,
       "suffixes": ["Pathway", "Bloodline", "Physique", "Constitution", "Body", "Totem", "Mark", "Meridian", "Meridians"],
       "hearst_patterns": [
-        "(?:awakened|purified|refined|transplanted|consumed|digested)\\s+(?:the\\s+)?((?:[A-Z][\\w'-]*)(?:\\s+(?:of|the|in|to|and|[A-Z][\\w'-]*|[0-9]+(?:st|nd|rd|th)?)){0,5})"
+        "(?:awakened|purified|transplanted|digested)\\s+(?:the\\s+)?((?:[A-Z][\\w'-]*)(?:\\s+(?:of|the|in|to|and|[A-Z][\\w'-]*|[0-9]+(?:st|nd|rd|th)?)){0,5})"
       ],
       "exclude_phrases": ["Physical Body", "Dead Body", "Main Body", "True Body", "Spiritual Body"]
     },
@@ -68,13 +68,13 @@
     },
     "faction": {
       "priority": 20,
-      "suffixes": ["Sect", "Clan", "Tribe", "Pavilion", "Palace", "Hall", "Temple", "Church", "Order", "Association", "Guild", "Academy", "Empire", "Kingdom", "Dynasty", "Family", "City", "Tower", "Organization"],
+      "suffixes": ["Sect", "Clan", "Tribe", "Pavilion", "Palace", "Hall", "Temple", "Church", "Order", "Association", "Guild", "Academy", "Empire", "Kingdom", "Dynasty", "Family", "City", "Tower", "Organization", "Congress", "Institution", "Institute", "University", "College", "Cathedral", "Council", "Board"],
       "hearst_patterns": [],
       "exclude_phrases": ["Outer Sect", "Inner Sect", "Main Hall", "Great Hall", "Our Sect"]
     },
     "location": {
       "priority": 15,
-      "suffixes": ["Mountain", "Mountains", "Peak", "Valley", "Forest", "Gorge", "River", "Sea", "Ocean", "Lake", "Desert", "Swamp", "Plain", "Plains", "Island", "Continent", "World", "Plane", "Abyss", "Ruins", "Cave", "Grotto", "Canyon", "Cliff"],
+      "suffixes": ["Mountain", "Mountains", "Range", "Peak", "Valley", "Forest", "Gorge", "River", "Sea", "Ocean", "Lake", "Desert", "Swamp", "Plain", "Plains", "Island", "Continent", "World", "Plane", "Abyss", "Ruins", "Cave", "Grotto", "Canyon", "Cliff"],
       "hearst_patterns": [],
       "exclude_phrases": ["This World", "That World", "Other World", "Outside World", "Mortal World"]
     },

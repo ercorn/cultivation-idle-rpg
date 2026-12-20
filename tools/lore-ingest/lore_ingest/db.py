@@ -118,6 +118,7 @@ CREATE TABLE IF NOT EXISTS extraction_jobs (
   prompt_version TEXT,
   model_name TEXT,
   supplied_citations_json TEXT NOT NULL DEFAULT '{}',
+  citation_hashes_json TEXT NOT NULL DEFAULT '{}',
   dossier_path TEXT,
   card_path TEXT,
   attempts INTEGER NOT NULL DEFAULT 0,
@@ -164,17 +165,21 @@ def init_db(db_path: Path) -> sqlite3.Connection:
     conn = sqlite3.connect(str(db_path))
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON;")
+    conn.execute("PRAGMA busy_timeout = 5000;")
     conn.execute("PRAGMA journal_mode = WAL;")
     conn.execute("PRAGMA synchronous = NORMAL;")
-    conn.execute("PRAGMA busy_timeout = 5000;")
     conn.execute("PRAGMA temp_store = MEMORY;")
     conn.execute("PRAGMA cache_size = -65536;")
     conn.executescript(_SCHEMA_SQL)
-    conn.execute(
-        "INSERT OR REPLACE INTO pipeline_meta(key, value) VALUES ('schema_version', ?)",
-        (SCHEMA_VERSION,),
-    )
-    conn.commit()
+    cur_ver = conn.execute(
+        "SELECT value FROM pipeline_meta WHERE key = 'schema_version'"
+    ).fetchone()
+    if cur_ver is None:
+        conn.execute(
+            "INSERT INTO pipeline_meta(key, value) VALUES ('schema_version', ?)",
+            (SCHEMA_VERSION,),
+        )
+        conn.commit()
     return conn
 
 

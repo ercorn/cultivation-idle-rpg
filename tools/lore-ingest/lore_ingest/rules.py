@@ -6,6 +6,8 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from lore_ingest.db import validate_slug
+
 
 @dataclass(frozen=True)
 class CategoryRule:
@@ -82,6 +84,7 @@ def load_rules(
     merged = base_data
 
     if novel_slug:
+        validate_slug(novel_slug)
         novel_rule_file = rules_dir / "novels" / f"{novel_slug}.json"
         if novel_rule_file.exists():
             override_data = json.loads(novel_rule_file.read_text(encoding="utf-8"))

@@ -6,6 +6,7 @@ import re
 import sqlite3
 from collections import Counter, defaultdict
 
+from lore_ingest.db import validate_slug
 from lore_ingest.mine import normalize_term_key
 
 _NUM_UNIT_RE = re.compile(
@@ -97,6 +98,7 @@ def build_evidence_dossier(
     max_tokens: int = 1800,
     era: tuple[int, int] | None = None,
 ) -> dict:
+    validate_slug(novel_slug)
     term = _find_term_row(conn, novel_slug, term_name)
     term_id = int(term["id"])
     wanted_roles = roles or [
@@ -125,15 +127,18 @@ def build_evidence_dossier(
         return {
             "novel": novel_slug,
             "term": term["canonical_name"],
+            "normalized_name": term["normalized_name"],
             "category": term["category"],
             "first_chapter": int(term["first_chapter"]),
             "last_chapter": int(term["last_chapter"]),
             "coverage": {
                 "total_mentions": 0,
+                "selected_anchors": 0,
                 "chapters_spanned": [],
                 "mentions_by_role": {},
                 "partial_coverage": False,
                 "numeric_conflicts": [],
+                "approx_tokens": 0,
             },
             "alias_map": {},
             "citation_hashes": {},
@@ -228,8 +233,13 @@ def build_evidence_dossier(
 
     ch_ids_sorted = sorted(merged_ranges.keys())
     e_num = 1
+    budget_exhausted = False
     for ch_id in ch_ids_sorted:
+        if budget_exhausted:
+            break
         for lo, hi in merged_ranges[ch_id]:
+            if budget_exhausted:
+                break
             rows = conn.execute(
                 """
                 SELECT p.citation_id, p.novel_slug, c.chapter_num, p.para_idx, p.text, p.text_sha256
@@ -243,6 +253,7 @@ def build_evidence_dossier(
             for row in rows:
                 t_cost = _approx_tokens(row["text"]) + 12
                 if used_tokens + t_cost > max_tokens and passages:
+                    budget_exhausted = True
                     break
                 alias = f"E{e_num}"
                 e_num += 1
@@ -296,11 +307,14 @@ def build_evidence_dossier(
 
 def format_dossier_markdown(dossier: dict) -> str:
     cov = dossier["coverage"]
+    span = cov.get("chapters_spanned") or []
+    span_str = f"ch {span[0]}–{span[-1]}" if span else "none"
     lines = [
         f"# Evidence Dossier: {dossier['term']} (`{dossier['novel']}`)",
         "",
         f"- **Category:** {dossier['category']}",
-        f"- **Coverage:** {cov['total_mentions']} mentions across ch {cov['chapters_spanned'][0]}–{cov['chapters_spanned'][-1]} (partial={cov['partial_coverage']})",
+        f"- **First Chapter:** {dossier['first_chapter']}",
+        f"- **Coverage:** {cov['total_mentions']} mentions across {span_str} (partial={cov['partial_coverage']})",
         f"- **Roles:** {json.dumps(cov['mentions_by_role'])}",
         f"- **Dossier SHA:** `{dossier['dossier_sha256']}`",
     ]

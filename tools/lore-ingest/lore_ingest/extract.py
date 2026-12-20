@@ -1,14 +1,17 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import os
+import re
 import sqlite3
+import tempfile
 import time
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
-from lore_ingest.db import load_card_schema
+from lore_ingest.db import load_card_schema, validate_slug
 from lore_ingest.query import build_evidence_dossier, format_dossier_markdown
 from lore_ingest.verify import verify_card
 
@@ -19,11 +22,29 @@ def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def _atomic_write_text(path: Path, text: str) -> None:
+def _safe_stem(key: str) -> str:
+    safe = re.sub(r"[^a-z0-9_-]+", "_", key.lower()).strip("_") or "term"
+    digest = hashlib.sha256(key.encode("utf-8")).hexdigest()[:8]
+    return f"{safe[:64]}_{digest}"
+
+
+def _atomic_write_text(path: Path, text: str, base_dir: Path | None = None) -> None:
+    if base_dir is not None:
+        base_resolved = base_dir.resolve()
+        dest_resolved = path.resolve()
+        if not dest_resolved.is_relative_to(base_resolved):
+            raise ValueError(f"Refusing to write outside base directory: {path}")
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(text, encoding="utf-8")
-    os.replace(tmp, path)
+    fd, tmp_name = tempfile.mkstemp(dir=str(path.parent), suffix=".tmp")
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.replace(tmp_path, path)
+    except Exception:
+        if tmp_path.exists():
+            tmp_path.unlink()
+        raise
 
 
 def _build_prompt(dossier: dict) -> str:
@@ -56,14 +77,23 @@ def _select_target_terms(
     novel_slug: str,
     category: str | None,
     limit: int,
+    backend: str,
 ) -> list[sqlite3.Row]:
     sql = """
         SELECT t.id, t.novel_id, t.canonical_name, t.normalized_name, t.category
         FROM terms t
         JOIN novels n ON n.id = t.novel_id
         WHERE n.slug = ? AND t.total_mentions > 0
+          AND NOT EXISTS (
+            SELECT 1 FROM extraction_jobs j
+            WHERE j.novel_id = t.novel_id
+              AND j.target_type = 'term'
+              AND j.target_key = t.normalized_name
+              AND j.backend = ?
+              AND j.status IN ('done', 'exported')
+          )
     """
-    params: list = [novel_slug]
+    params: list = [novel_slug, backend]
     if category:
         sql += " AND t.category = ?"
         params.append(category)
@@ -121,6 +151,7 @@ def run_extraction_jobs(
 ) -> dict:
     if backend not in ("export-only", "ollama", "gemini-batch"):
         raise ValueError(f"Unsupported backend: {backend}")
+    validate_slug(novel_slug)
 
     out_dir = Path(out_dir)
     dossiers_dir = out_dir / "dossiers" / novel_slug
@@ -139,12 +170,18 @@ def run_extraction_jobs(
                 (_now_iso(), novel_id),
             )
 
-    terms = _select_target_terms(conn, novel_slug, category, limit)
+    terms = _select_target_terms(conn, novel_slug, category, limit, backend)
     processed = 0
     skipped = 0
     exported = 0
     failed = 0
     batch_lines: list[str] = []
+
+    if not terms:
+        skipped = conn.execute(
+            "SELECT COUNT(*) FROM extraction_jobs WHERE novel_id=? AND backend=? AND status IN ('done', 'exported')",
+            (novel_id, backend),
+        ).fetchone()[0]
 
     for term in terms:
         target_key = term["normalized_name"]
@@ -159,16 +196,21 @@ def run_extraction_jobs(
             if existing["status"] in ("done", "exported"):
                 skipped += 1
                 continue
+            if existing["status"] == "running" and not recover_running:
+                skipped += 1
+                continue
             if existing["status"] == "failed" and not retry_failed:
                 skipped += 1
                 continue
 
         dossier = build_evidence_dossier(conn, novel_slug, term["canonical_name"])
         dossier_md = format_dossier_markdown(dossier)
-        dossier_path = dossiers_dir / f"{target_key.replace(' ', '_')}.md"
-        _atomic_write_text(dossier_path, dossier_md)
+        stem = _safe_stem(target_key)
+        dossier_path = dossiers_dir / f"{stem}.md"
+        _atomic_write_text(dossier_path, dossier_md, base_dir=out_dir)
         now = _now_iso()
         req_key = f"{novel_slug}:term:{target_key}:{dossier['dossier_sha256']}"
+        model_label = model if backend == "ollama" else backend
 
         with conn:
             if existing:
@@ -176,30 +218,32 @@ def run_extraction_jobs(
                     """
                     UPDATE extraction_jobs
                     SET status='running', dossier_sha256=?, prompt_version=?, model_name=?,
-                        supplied_citations_json=?, dossier_path=?, request_key=?,
-                        attempts=attempts+1, updated_at=?
+                        supplied_citations_json=?, citation_hashes_json=?, dossier_path=?,
+                        request_key=?, attempts=attempts+1, updated_at=?
                     WHERE id=?
                     """,
                     (
                         dossier["dossier_sha256"],
                         PROMPT_VERSION,
-                        model if backend == "ollama" else "gemini-batch",
+                        model_label,
                         json.dumps(dossier["alias_map"]),
+                        json.dumps(dossier["citation_hashes"]),
                         str(dossier_path),
                         req_key,
                         now,
                         existing["id"],
                     ),
                 )
+                job_id = int(existing["id"])
             else:
-                conn.execute(
+                cur = conn.execute(
                     """
                     INSERT INTO extraction_jobs(
                       novel_id, target_type, target_key, backend, status, request_key,
                       dossier_sha256, prompt_version, model_name, supplied_citations_json,
-                      dossier_path, attempts, updated_at
+                      citation_hashes_json, dossier_path, attempts, updated_at
                     )
-                    VALUES (?, 'term', ?, ?, 'running', ?, ?, ?, ?, ?, ?, 1, ?)
+                    VALUES (?, 'term', ?, ?, 'running', ?, ?, ?, ?, ?, ?, ?, 1, ?)
                     """,
                     (
                         novel_id,
@@ -208,18 +252,20 @@ def run_extraction_jobs(
                         req_key,
                         dossier["dossier_sha256"],
                         PROMPT_VERSION,
-                        model if backend == "ollama" else "gemini-batch",
+                        model_label,
                         json.dumps(dossier["alias_map"]),
+                        json.dumps(dossier["citation_hashes"]),
                         str(dossier_path),
                         now,
                     ),
                 )
+                job_id = int(cur.lastrowid)
 
         if backend == "export-only":
             with conn:
                 conn.execute(
-                    "UPDATE extraction_jobs SET status='done', updated_at=? WHERE request_key=? AND backend=?",
-                    (_now_iso(), req_key, backend),
+                    "UPDATE extraction_jobs SET status='done', updated_at=? WHERE id=?",
+                    (_now_iso(), job_id),
                 )
             processed += 1
         elif backend == "gemini-batch":
@@ -229,6 +275,7 @@ def run_extraction_jobs(
                 "request": {
                     "contents": [{"role": "user", "parts": [{"text": prompt}]}],
                     "generationConfig": {
+                        "temperature": 0,
                         "responseMimeType": "application/json",
                         "responseJsonSchema": schema,
                     },
@@ -237,8 +284,8 @@ def run_extraction_jobs(
             batch_lines.append(json.dumps(line))
             with conn:
                 conn.execute(
-                    "UPDATE extraction_jobs SET status='exported', updated_at=? WHERE request_key=? AND backend=?",
-                    (_now_iso(), req_key, backend),
+                    "UPDATE extraction_jobs SET status='exported', updated_at=? WHERE id=?",
+                    (_now_iso(), job_id),
                 )
             exported += 1
         elif backend == "ollama":
@@ -253,24 +300,25 @@ def run_extraction_jobs(
                     citation_hashes=dossier["citation_hashes"],
                 )
                 resolved["needs_review"] = vres.needs_review
-                card_path = cards_dir / f"{target_key.replace(' ', '_')}.json"
-                _atomic_write_text(card_path, json.dumps(resolved, indent=2))
+                card_path = cards_dir / f"{stem}.json"
+                _atomic_write_text(card_path, json.dumps(resolved, indent=2), base_dir=out_dir)
+                final_status = "done" if vres.valid else "needs_review"
                 with conn:
                     conn.execute(
                         """
                         UPDATE extraction_jobs
-                        SET status='done', card_path=?, prompt_tokens=?, completion_tokens=?,
+                        SET status=?, card_path=?, prompt_tokens=?, completion_tokens=?,
                             duration_ms=?, error_msg=NULL, updated_at=?
-                        WHERE request_key=? AND backend=?
+                        WHERE id=?
                         """,
                         (
+                            final_status,
                             str(card_path),
                             meta["prompt_tokens"],
                             meta["completion_tokens"],
                             meta["duration_ms"],
                             _now_iso(),
-                            req_key,
-                            backend,
+                            job_id,
                         ),
                     )
                 processed += 1
@@ -278,8 +326,8 @@ def run_extraction_jobs(
                 failed += 1
                 with conn:
                     conn.execute(
-                        "UPDATE extraction_jobs SET status='failed', error_msg=?, updated_at=? WHERE request_key=? AND backend=?",
-                        (str(exc), _now_iso(), req_key, backend),
+                        "UPDATE extraction_jobs SET status='failed', error_msg=?, updated_at=? WHERE id=?",
+                        (str(exc), _now_iso(), job_id),
                     )
 
     result: dict = {
@@ -289,8 +337,9 @@ def run_extraction_jobs(
         "failed": failed,
     }
     if batch_lines:
-        batch_file = out_dir / f"{novel_slug}_gemini_batch.jsonl"
-        _atomic_write_text(batch_file, "\n".join(batch_lines) + "\n")
+        ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        batch_file = out_dir / f"{novel_slug}_gemini_batch_{ts}.jsonl"
+        _atomic_write_text(batch_file, "\n".join(batch_lines) + "\n", base_dir=out_dir)
         result["batch_file"] = str(batch_file)
     return result
 
@@ -326,11 +375,14 @@ def import_gemini_batch(
         if not job:
             failed += 1
             continue
-        if job["status"] == "done" and job["card_path"] and Path(job["card_path"]).exists():
+        if job["status"] == "stale":
+            skipped += 1
+            continue
+        if job["status"] in ("done", "needs_review") and job["card_path"] and Path(job["card_path"]).exists():
             skipped += 1
             continue
 
-        if "error" in item:
+        if item.get("error"):
             with conn:
                 conn.execute(
                     "UPDATE extraction_jobs SET status='failed', error_msg=?, updated_at=? WHERE id=?",
@@ -360,32 +412,48 @@ def import_gemini_batch(
             failed += 1
             continue
 
-        text = cand["content"]["parts"][0]["text"]
-        raw_card = json.loads(text)
-        alias_map = json.loads(job["supplied_citations_json"])
-        resolved = _resolve_aliases_in_card(raw_card, alias_map)
-        vres = verify_card(conn, resolved, supplied_citations=set(alias_map.values()))
-        resolved["needs_review"] = vres.needs_review
-
-        card_path = cards_dir / job["novel_slug"] / f"{job['target_key'].replace(' ', '_')}.json"
-        _atomic_write_text(card_path, json.dumps(resolved, indent=2))
-        usage = item.get("response", {}).get("usageMetadata", {})
-        with conn:
-            conn.execute(
-                """
-                UPDATE extraction_jobs
-                SET status='done', card_path=?, prompt_tokens=?, completion_tokens=?,
-                    error_msg=NULL, updated_at=?
-                WHERE id=?
-                """,
-                (
-                    str(card_path),
-                    usage.get("promptTokenCount"),
-                    usage.get("candidatesTokenCount"),
-                    _now_iso(),
-                    job["id"],
-                ),
+        try:
+            text = cand["content"]["parts"][0]["text"]
+            raw_card = json.loads(text)
+            alias_map = json.loads(job["supplied_citations_json"])
+            c_hashes = json.loads(job["citation_hashes_json"]) if "citation_hashes_json" in job.keys() else {}
+            resolved = _resolve_aliases_in_card(raw_card, alias_map)
+            vres = verify_card(
+                conn,
+                resolved,
+                supplied_citations=set(alias_map.values()),
+                citation_hashes=c_hashes or None,
             )
-        imported += 1
+            resolved["needs_review"] = vres.needs_review
+            stem = _safe_stem(job["target_key"])
+            card_path = cards_dir / job["novel_slug"] / f"{stem}.json"
+            _atomic_write_text(card_path, json.dumps(resolved, indent=2), base_dir=cards_dir)
+            usage = item.get("response", {}).get("usageMetadata", {})
+            final_status = "done" if vres.valid else "needs_review"
+            with conn:
+                conn.execute(
+                    """
+                    UPDATE extraction_jobs
+                    SET status=?, card_path=?, prompt_tokens=?, completion_tokens=?,
+                        error_msg=NULL, updated_at=?
+                    WHERE id=?
+                    """,
+                    (
+                        final_status,
+                        str(card_path),
+                        usage.get("promptTokenCount"),
+                        usage.get("candidatesTokenCount"),
+                        _now_iso(),
+                        job["id"],
+                    ),
+                )
+            imported += 1
+        except Exception as exc:
+            failed += 1
+            with conn:
+                conn.execute(
+                    "UPDATE extraction_jobs SET status='failed', error_msg=?, updated_at=? WHERE id=?",
+                    (str(exc), _now_iso(), job["id"]),
+                )
 
     return {"imported": imported, "skipped": skipped, "failed": failed}

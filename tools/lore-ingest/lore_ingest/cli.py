@@ -5,7 +5,7 @@ import json
 import sys
 from pathlib import Path
 
-from lore_ingest.db import init_db
+from lore_ingest.db import init_db, validate_slug
 from lore_ingest.extract import import_gemini_batch, run_extraction_jobs
 from lore_ingest.ingest import ingest_file, search_fts
 from lore_ingest.mine import mine_novel
@@ -76,7 +76,9 @@ def main(argv: list[str] | None = None) -> int:
     p_bi.add_argument("--jsonl", type=Path, required=True)
 
     p_ver = sub.add_parser("verify", help="Verify Lore Card JSON provenance")
-    p_ver.add_argument("--card", type=Path, required=True)
+    p_ver.add_argument("--card", type=Path, default=None)
+    p_ver.add_argument("--novel", default=None)
+    p_ver.add_argument("--report", action="store_true")
 
     sub.add_parser("status", help="Show corpus and job queue summary")
 
@@ -89,10 +91,12 @@ def main(argv: list[str] | None = None) -> int:
     conn = init_db(args.db)
     try:
         if args.cmd == "ingest":
+            validate_slug(args.slug)
             rules = load_rules(args.rules_dir, novel_slug=args.slug)
             res = ingest_file(conn, args.file, slug=args.slug, rules=rules, title=args.title, author=args.author)
             print(json.dumps(res.__dict__, indent=2))
         elif args.cmd == "mine":
+            validate_slug(args.novel)
             curated = args.data_dir / "curated" / f"{args.novel}.json"
             seed = args.seed or (args.data_dir / "seeds" / f"{args.novel}.txt")
             rules = load_rules(args.rules_dir, novel_slug=args.novel, curated_path=curated if curated.exists() else None)
@@ -122,10 +126,43 @@ def main(argv: list[str] | None = None) -> int:
             res = import_gemini_batch(conn, args.jsonl, args.data_dir / "cards")
             print(json.dumps(res, indent=2))
         elif args.cmd == "verify":
-            card = json.loads(args.card.read_text(encoding="utf-8"))
-            res = verify_card(conn, card)
-            print(json.dumps(res.__dict__, indent=2))
-            return 0 if res.valid else 1
+            if args.card:
+                card = json.loads(args.card.read_text(encoding="utf-8"))
+                job = conn.execute(
+                    "SELECT supplied_citations_json, citation_hashes_json FROM extraction_jobs WHERE card_path=? LIMIT 1",
+                    (str(args.card),),
+                ).fetchone()
+                supplied = set(json.loads(job["supplied_citations_json"]).values()) if job else None
+                c_hashes = json.loads(job["citation_hashes_json"]) if job else None
+                res = verify_card(conn, card, supplied_citations=supplied, citation_hashes=c_hashes)
+                print(json.dumps(res.__dict__, indent=2))
+                return 0 if res.valid else 1
+            if args.novel:
+                validate_slug(args.novel)
+                rows = conn.execute(
+                    """
+                    SELECT j.target_key, j.card_path, j.supplied_citations_json, j.citation_hashes_json
+                    FROM extraction_jobs j JOIN novels n ON n.id = j.novel_id
+                    WHERE n.slug = ? AND j.card_path IS NOT NULL
+                    """,
+                    (args.novel,),
+                ).fetchall()
+                results = []
+                all_valid = True
+                for r in rows:
+                    cp = Path(r["card_path"])
+                    if not cp.exists():
+                        continue
+                    card = json.loads(cp.read_text(encoding="utf-8"))
+                    supplied = set(json.loads(r["supplied_citations_json"]).values())
+                    c_hashes = json.loads(r["citation_hashes_json"])
+                    vr = verify_card(conn, card, supplied_citations=supplied, citation_hashes=c_hashes)
+                    if not vr.valid:
+                        all_valid = False
+                    results.append({"term": r["target_key"], "card_path": str(cp), **vr.__dict__})
+                print(json.dumps({"novel": args.novel, "checked": len(results), "results": results}, indent=2))
+                return 0 if all_valid else 1
+            parser.error("verify requires either --card or --novel")
         elif args.cmd == "status":
             novels = [dict(r) for r in conn.execute("SELECT slug, title, chapter_count, word_count FROM novels ORDER BY slug").fetchall()]
             jobs = {r[0]: r[1] for r in conn.execute("SELECT status, COUNT(*) FROM extraction_jobs GROUP BY status").fetchall()}

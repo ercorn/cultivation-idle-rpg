@@ -4,6 +4,8 @@ import json
 import sqlite3
 from collections import defaultdict
 
+from lore_ingest.db import validate_slug
+
 
 def build_timeline(
     conn: sqlite3.Connection,
@@ -12,6 +14,7 @@ def build_timeline(
     bin_size: int | None = None,
     top_k: int = 3,
 ) -> list[dict]:
+    validate_slug(novel_slug)
     novel = conn.execute("SELECT id FROM novels WHERE slug = ?", (novel_slug,)).fetchone()
     if not novel:
         raise ValueError(f"Novel not found: {novel_slug}")
@@ -28,7 +31,7 @@ def build_timeline(
     total_ch = int(ch_row[2])
 
     win = bin_size if (bin_size and bin_size > 0) else max(10, min(50, total_ch // 40 or 10))
-    stride = max(1, win // 2) if not bin_size else max(1, win // 2 or 1)
+    stride = max(1, win // 2)
 
     rows = conn.execute(
         """
@@ -68,8 +71,9 @@ def build_timeline(
         ranked: list[tuple[float, str, int]] = []
         for name, raw_score in scores.items():
             df_win = len(distinct_ch[name]) / win_ch_count
+            norm_rate = raw_score / win_ch_count
             baseline = max(1e-4, len(term_chapters[name]) / max(1, total_ch))
-            burst_score = round((df_win * raw_score) / (0.25 + baseline), 4)
+            burst_score = round((df_win * norm_rate) / (0.1 + baseline), 4)
             ranked.append((burst_score, name, len(distinct_ch[name])))
 
         ranked.sort(key=lambda item: (-item[0], item[1]))
@@ -98,9 +102,7 @@ def build_timeline(
             cur = windows[i]["dominant_term"]
             if not cur or cur == active:
                 continue
-            confirmed = (i + 1 < len(windows) and windows[i + 1]["dominant_term"] == cur) or (
-                i + 1 == len(windows)
-            )
+            confirmed = i + 1 < len(windows) and windows[i + 1]["dominant_term"] == cur
             if confirmed:
                 windows[i]["inflection"] = True
                 active = cur

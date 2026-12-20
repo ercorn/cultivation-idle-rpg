@@ -8,8 +8,11 @@ from dataclasses import dataclass
 from lore_ingest.ingest import normalize_text
 from lore_ingest.mine import normalize_term_key
 
-_NUM_RE = re.compile(r"\b\d+%?\b")
-_NEGATION_RE = re.compile(r"\b(?:not|never|no\s+longer|without|cannot|can't|immune)\b", re.IGNORECASE)
+_NUM_RE = re.compile(r"(?<!\w)\d+(?:\.\d+)?%?(?!\w)")
+_NEGATION_RE = re.compile(
+    r"\b(?:not|never|no|none|no\s+longer|without|cannot|can't|doesn't|don't|won't|isn't|aren't|unable|fails?\s+to|lack(?:s|ing)?|immune)\b",
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True)
@@ -62,6 +65,11 @@ def verify_card(
     risk_flags: list[str] = []
     issues: list[str] = []
     unique_grounded: set[str] = set()
+    has_uncited_claim = False
+
+    if not term_row:
+        risk_flags.append("unindexed_term")
+        issues.append(f"Term {term_name!r} not found in indexed terms for {novel_slug}")
 
     def _check_citation(cid: str, quote: str | None, claim_text: str) -> None:
         row = conn.execute(
@@ -138,6 +146,7 @@ def verify_card(
     sum_text = card.get("summary", "")
     sum_cits = card.get("summary_citations", [])
     if sum_text and card.get("status") != "unknown" and not sum_cits:
+        has_uncited_claim = True
         issues.append("Summary has text without summary_citations")
     for cid in sum_cits:
         _check_citation(cid, None, sum_text)
@@ -149,6 +158,7 @@ def verify_card(
             c_quote = claim.get("evidence_quote", "")
             c_cits = claim.get("citations", [])
             if c_text and not c_cits:
+                has_uncited_claim = True
                 ungrounded.append(f"{section}:empty_citations")
                 issues.append(f"Uncited claim in {section}")
                 continue
@@ -161,11 +171,7 @@ def verify_card(
             f"first_chapter {card.get('first_chapter')} != indexed {term_row['first_chapter']}"
         )
 
-    valid = (
-        len(missing) == 0
-        and len(ungrounded) == 0
-        and not any("Uncited claim" in i or "without summary_citations" in i for i in issues)
-    )
+    valid = len(missing) == 0 and len(ungrounded) == 0 and not has_uncited_claim
     needs_review = (
         (not valid)
         or len(numeric_mismatches) > 0

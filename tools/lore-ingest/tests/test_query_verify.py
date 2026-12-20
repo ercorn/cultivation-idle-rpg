@@ -114,19 +114,19 @@ def test_export_only_and_ollama_mock_round_trip(tmp_path: Path):
             "category": "ability",
             "status": "grounded",
             "summary": "A fierce martial art with 9 layers.",
-            "summary_citations": ["E1"],
+            "summary_citations": ["E2"],
             "effects": [
                 {
                     "text": "Has 9 layers and is known as a fierce martial art.",
                     "evidence_quote": "Azure Lotus Palm is known as a fierce martial art with 9 layers",
-                    "citations": ["E1"],
+                    "citations": ["E2"],
                 }
             ],
             "costs_and_limits": [
                 {
                     "text": "Drains stamina rapidly.",
                     "evidence_quote": "drains stamina rapidly",
-                    "citations": ["E1"],
+                    "citations": ["E2"],
                 }
             ],
             "prerequisites": [],

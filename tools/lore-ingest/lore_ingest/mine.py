@@ -10,38 +10,11 @@ from pathlib import Path
 
 import ahocorasick
 
+from lore_ingest.db import validate_slug
 from lore_ingest.ingest import normalize_text
 from lore_ingest.rules import RulePack
 
 _CONNECTORS = frozenset({"of", "the", "in", "to", "and", "for", "a", "an", "from"})
-_GENERIC_HEADWORDS = frozenset(
-    {"hex", "realm", "soul", "dao", "qi", "core", "king", "fist", "sword", "step", "rank", "art", "stage"}
-)
-_QUALIFIER_WORDS = frozenset(
-    {
-        "first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth",
-        "1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th", "9th", "10th",
-        "false", "true", "low", "mid", "high", "peak", "early", "late", "initial", "medial",
-        "iron", "bronze", "silver", "gold", "heaven", "earth", "sky", "mortal", "immortal",
-    }
-)
-_ORDINAL_MAP = {
-    "first": "1st",
-    "second": "2nd",
-    "third": "3rd",
-    "fourth": "4th",
-    "fifth": "5th",
-    "sixth": "6th",
-    "seventh": "7th",
-    "eighth": "8th",
-    "ninth": "9th",
-    "tenth": "10th",
-}
-
-# Clause-bounded candidate grammar:
-# - Sequence 9: Seer / Rank 1 Acolyte / Circle 7 Sorcerer / Level 9 Knight
-# - Dotted acronyms: A.I. Chip
-# - Title-Case phrases with optional internal connectors (of/the/in/to/and) and ordinals/hyphens
 _RANK_COLON_RE = re.compile(
     r"\b(?:Sequence|Rank|Circle|Level|Layer|Stage|Volume)\s+\d+(?:\s*:\s*[A-Z][\w'-]*(?:\s+[A-Z][\w'-]*){0,2}|\s+[A-Z][\w'-]+(?:\s+[A-Z][\w'-]+){0,2})"
 )
@@ -49,10 +22,9 @@ _ACRONYM_PHRASE_RE = re.compile(
     r"\b(?:[A-Z]\.){2,}(?:\s+[A-Z][\w'-]+){0,2}"
 )
 _TITLE_PHRASE_RE = re.compile(
-    r"\b(?:\d+(?:st|nd|rd|th)(?:-|\s+))?[A-Z][\w'-]*(?:\s+(?:of|the|in|to|and|from|for|a|an)\s+[A-Z][\w'-]*|\s+(?:of|the)\s+(?:of|the)\s+[A-Z][\w'-]*|\s+[A-Z][\w'-]*){1,6}\b"
+    r"\b(?:\d+(?:st|nd|rd|th)(?:-|\s+))?[A-Z][\w'-]*(?:\s+(?:of|in|to|and|from|for)\s+the\s+[A-Z][\w'-]*|\s+(?:of|the|in|to|and|from|for|a|an)\s+[A-Z][\w'-]*|\s+[A-Z][\w'-]*){1,6}\b"
 )
 _BRACKET_RE = re.compile(r"\[([A-Z][^\]\n]{1,50})\]")
-_SENT_SPLIT_RE = re.compile(r"(?<=[.!?])\s+")
 
 
 @dataclass(frozen=True)
@@ -97,16 +69,29 @@ def _safe_singular(word: str) -> str:
 
 
 def _strip_leading_noise(phrase: str, stop_words: frozenset[str]) -> str:
-    words = phrase.strip(" .,;:!?\"'[]").split()
-    while words and words[0] in stop_words:
-        words.pop(0)
-    # Trim trailing lowercase connector
+    cleaned = phrase.strip(" .,;:!?\"'[]")
+    # Strip trailing possessive 's
+    cleaned = re.sub(r"'s$", "", cleaned)
+    words = cleaned.split()
+    while words:
+        first = words[0]
+        # Keep titles like "Lord of Hell" when followed by a connector
+        if first in stop_words and len(words) >= 3 and words[1].lower() in _CONNECTORS and first.lower() not in _CONNECTORS:
+            break
+        if first in stop_words or first.lower() in _CONNECTORS:
+            words.pop(0)
+        else:
+            break
     while words and words[-1].lower() in _CONNECTORS:
         words.pop()
     return " ".join(words)
 
 
-def _classify_term(name: str, rules: RulePack, hearst_cats: set[str]) -> tuple[str, list[str]]:
+def _classify_term(
+    name: str,
+    rules: RulePack,
+    hearst_counts: Counter[str],
+) -> tuple[str, list[str]]:
     norm = normalize_term_key(name)
     if norm in rules.category_overrides:
         return rules.category_overrides[norm], []
@@ -115,7 +100,8 @@ def _classify_term(name: str, rules: RulePack, hearst_cats: set[str]) -> tuple[s
     last_word = words[-1] if words else ""
     last_lower = _safe_singular(last_word)
 
-    matches: list[tuple[int, str]] = []
+    suffix_matches: list[tuple[int, str]] = []
+    hearst_matches: list[tuple[int, int, str]] = []
     for cat_name, cat in rules.categories.items():
         if norm in cat.exclude_phrases:
             continue
@@ -123,28 +109,38 @@ def _classify_term(name: str, rules: RulePack, hearst_cats: set[str]) -> tuple[s
             last_word.lower() == s.lower() or last_lower == s.lower()
             for s in cat.suffixes
         )
-        # Handle "Sequence 9: Seer" style prefix match
         prefix_hit = any(
             words and words[0].lower() == s.lower() and len(words) >= 2
             for s in cat.suffixes
         )
-        if suffix_hit or prefix_hit or cat_name in hearst_cats:
-            matches.append((cat.priority, cat_name))
+        if suffix_hit or prefix_hit:
+            suffix_matches.append((cat.priority, cat_name))
+        elif hearst_counts.get(cat_name, 0) >= 2:
+            hearst_matches.append((hearst_counts[cat_name], cat.priority, cat_name))
 
-    if not matches:
-        return "unknown", []
-    matches.sort(key=lambda pair: (-pair[0], pair[1]))
-    primary = matches[0][1]
-    secondary = [c for _, c in matches[1:]]
-    return primary, secondary
+    if suffix_matches:
+        suffix_matches.sort(key=lambda pair: (-pair[0], pair[1]))
+        primary = suffix_matches[0][1]
+        secondary = [c for _, c in suffix_matches[1:]]
+        return primary, secondary
+    if hearst_matches:
+        hearst_matches.sort(key=lambda t: (-t[0], -t[1], t[2]))
+        return hearst_matches[0][2], [c for _, _, c in hearst_matches[1:]]
+    return "unknown", []
 
 
-def _extract_candidates(text: str, rules: RulePack) -> tuple[list[tuple[str, bool]], dict[str, set[str]]]:
-    """Return ([(phrase, is_strong)], {norm_name: {hearst_categories}})."""
+def _is_mid_sentence(text: str, start: int) -> bool:
+    idx = start - 1
+    while idx >= 0 and text[idx] in " \t\"'([":
+        idx -= 1
+    return idx >= 0 and text[idx] not in ".!?\n"
+
+
+def _extract_candidates(text: str, rules: RulePack) -> tuple[list[tuple[str, bool]], dict[str, Counter[str]]]:
+    """Return ([(phrase, is_strong)], {norm_name: Counter(hearst_categories)})."""
     found: list[tuple[str, bool]] = []
-    hearst_hits: dict[str, set[str]] = defaultdict(set)
+    hearst_hits: dict[str, Counter[str]] = defaultdict(Counter)
 
-    # Strong pattern hits
     for pat in (_RANK_COLON_RE, _ACRONYM_PHRASE_RE, _BRACKET_RE):
         for m in pat.finditer(text):
             raw = m.group(1) if pat is _BRACKET_RE else m.group(0)
@@ -152,17 +148,17 @@ def _extract_candidates(text: str, rules: RulePack) -> tuple[list[tuple[str, boo
             if cleaned and not _is_all_caps_shout(cleaned):
                 found.append((cleaned, True))
 
-    # Hearst pattern hits (compiled case-sensitively)
     for cat_name, cat in rules.categories.items():
         for h_pat in cat.hearst_patterns:
             for m in h_pat.finditer(text):
                 raw = m.group(1)
                 cleaned = _strip_leading_noise(raw, rules.stop_words)
                 if cleaned and not _is_all_caps_shout(cleaned):
-                    found.append((cleaned, True))
-                    hearst_hits[normalize_term_key(cleaned)].add(cat_name)
+                    words = cleaned.split()
+                    if any(w not in rules.stop_words and w.lower() not in _CONNECTORS for w in words):
+                        found.append((cleaned, True))
+                        hearst_hits[normalize_term_key(cleaned)][cat_name] += 1
 
-    # Title-case phrases (allowing connectors)
     for m in _TITLE_PHRASE_RE.finditer(text):
         raw = m.group(0)
         cleaned = _strip_leading_noise(raw, rules.stop_words)
@@ -171,11 +167,9 @@ def _extract_candidates(text: str, rules: RulePack) -> tuple[list[tuple[str, boo
         words = cleaned.split()
         if len(words) < 2:
             continue
-        # Ensure at least one content word isn't a stopword
         if all(w in rules.stop_words or w.lower() in _CONNECTORS for w in words):
             continue
-        is_mid_sentence = m.start() > 0 and text[m.start() - 1] not in ".!?\n"
-        found.append((cleaned, is_mid_sentence))
+        found.append((cleaned, _is_mid_sentence(text, m.start())))
 
     return found, hearst_hits
 
@@ -206,23 +200,6 @@ def _tag_roles(text: str, span_start: int, span_end: int, rules: RulePack) -> li
     return roles
 
 
-def _can_safe_alias(short_norm: str, canon_norm: str, cat_short: str, cat_canon: str) -> bool:
-    if short_norm == canon_norm or cat_short != cat_canon:
-        return False
-    s_tokens = short_norm.split()
-    c_tokens = canon_norm.split()
-    if len(s_tokens) < 2 or len(s_tokens) >= len(c_tokens):
-        return False
-    if s_tokens[-1] != c_tokens[-1]:
-        return False
-    # Never fold conflicting qualifiers/ordinals
-    s_quals = {_ORDINAL_MAP.get(t, t) for t in s_tokens if t in _QUALIFIER_WORDS}
-    c_quals = {_ORDINAL_MAP.get(t, t) for t in c_tokens if t in _QUALIFIER_WORDS}
-    if s_quals and c_quals and s_quals != c_quals:
-        return False
-    return all(t in c_tokens for t in s_tokens)
-
-
 def mine_novel(
     conn: sqlite3.Connection,
     novel_slug: str,
@@ -230,6 +207,7 @@ def mine_novel(
     seed_file: Path | None = None,
     curated_file: Path | None = None,
 ) -> MineResult:
+    validate_slug(novel_slug)
     novel_row = conn.execute(
         "SELECT id FROM novels WHERE slug = ?", (novel_slug,)
     ).fetchone()
@@ -279,12 +257,25 @@ def mine_novel(
                 "case_sensitive": int(mt.get("case_sensitive", 1 if len(cname.split()) == 1 else 0)),
             }
 
+    # Consume manual_terms already parsed in rules.manual_terms
+    for mt in rules.manual_terms:
+        cname = normalize_text(mt["canonical_name"])
+        nname = normalize_term_key(cname)
+        preserved_manual[nname] = {
+            "canonical_name": cname,
+            "normalized_name": nname,
+            "aliases_json": json.dumps(mt.get("aliases", [])),
+            "category": mt.get("category", "unknown"),
+            "tags_json": json.dumps(mt.get("tags", [])),
+            "case_sensitive": int(mt.get("case_sensitive", 1 if len(cname.split()) == 1 else 0)),
+        }
+
     # Count candidates & word stats
     cand_counts: Counter[str] = Counter()
     cand_display: dict[str, str] = {}
     cand_chapters: dict[str, set[int]] = defaultdict(set)
     cand_strong: set[str] = set()
-    cand_hearst: dict[str, set[str]] = defaultdict(set)
+    cand_hearst: dict[str, Counter[str]] = defaultdict(Counter)
     token_counts: Counter[str] = Counter()
     lower_word_counts: Counter[str] = Counter()
     title_word_counts: Counter[str] = Counter()
@@ -353,7 +344,7 @@ def mine_novel(
             continue
         if len(words) == 1 and not has_hearst:
             continue
-        cat, secondary = _classify_term(cand_display[norm], rules, cand_hearst.get(norm, set()))
+        cat, secondary = _classify_term(cand_display[norm], rules, cand_hearst.get(norm, Counter()))
         if cat == "unknown" and norm not in cand_strong:
             continue
         # Basic NPMI score
@@ -382,7 +373,7 @@ def mine_novel(
     for norm, display in seed_terms.items():
         if norm in final_terms:
             continue
-        cat, secondary = _classify_term(display, rules, cand_hearst.get(norm, set()))
+        cat, secondary = _classify_term(display, rules, cand_hearst.get(norm, Counter()))
         is_single = len(norm.split()) == 1
         common_lower = is_single or (
             lower_word_counts.get(norm, 0) / (title_word_counts.get(norm, 0) + 1) > 2.0
@@ -413,18 +404,19 @@ def mine_novel(
             "score": final_terms[norm]["score"] if norm in final_terms else 10.0,
         }
 
-    # Apply explicit curated aliases first
-    alias_to_canon: dict[str, str] = {}
+    # Apply explicit curated aliases first (skip blocklisted sources, avoid dual-registering manual terms)
     for short_norm, canon_norm in curated_aliases.items():
-        if canon_norm in final_terms and short_norm != canon_norm:
-            alias_to_canon[short_norm] = canon_norm
-            canon_entry = final_terms[canon_norm]
-            if short_norm not in [normalize_term_key(a) for a in canon_entry["aliases"]]:
-                canon_entry["aliases"].append(
-                    final_terms[short_norm]["canonical_name"] if short_norm in final_terms else short_norm
-                )
-            if short_norm in final_terms and final_terms[short_norm]["source"] != "manual":
-                del final_terms[short_norm]
+        if short_norm in blocklist or canon_norm not in final_terms or short_norm == canon_norm:
+            continue
+        if short_norm in final_terms and final_terms[short_norm]["source"] == "manual":
+            continue
+        canon_entry = final_terms[canon_norm]
+        if short_norm not in [normalize_term_key(a) for a in canon_entry["aliases"]]:
+            canon_entry["aliases"].append(
+                final_terms[short_norm]["canonical_name"] if short_norm in final_terms else short_norm
+            )
+        if short_norm in final_terms:
+            del final_terms[short_norm]
 
     # Rebuild DB terms and run Aho-Corasick concordance pass
     with conn:
@@ -481,6 +473,9 @@ def mine_novel(
                             display_len=len(anorm),
                         )
                     )
+
+        if not key_entries:
+            return MineResult(terms_count=len(final_terms), occurrences_count=0)
 
         for key, entries in key_entries.items():
             automaton.add_word(key, entries)
@@ -554,16 +549,20 @@ def mine_novel(
             )
 
         for norm, tid in term_id_by_norm.items():
+            mentions = stats_mentions.get(tid, 0)
+            wlen = max(2, len(norm.split()))
+            recomputed_score = round(math.log2(wlen) * mentions, 4) if mentions > 0 else 0.0
             conn.execute(
                 """
                 UPDATE terms
-                SET total_mentions = ?, first_chapter = ?, last_chapter = ?
+                SET total_mentions = ?, first_chapter = ?, last_chapter = ?, score = ?
                 WHERE id = ?
                 """,
                 (
-                    stats_mentions.get(tid, 0),
+                    mentions,
                     stats_first.get(tid, 0),
                     stats_last.get(tid, 0),
+                    recomputed_score,
                     tid,
                 ),
             )

@@ -5,13 +5,17 @@ import os
 import re
 import sqlite3
 import unicodedata
+import warnings
 import zipfile
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import unquote
 from xml.etree import ElementTree as ET
 
-from bs4 import BeautifulSoup, Comment, Tag
+from bs4 import BeautifulSoup, Comment, Tag, XMLParsedAsHTMLWarning
+
+warnings.filterwarnings("ignore", category=XMLParsedAsHTMLWarning)
 
 from lore_ingest.db import validate_slug
 from lore_ingest.rules import RulePack
@@ -146,6 +150,7 @@ def _split_br_text(tag: Tag) -> list[str]:
 def _extract_leaf_blocks(html: str, rules: RulePack | None) -> tuple[str, list[tuple[str, str]]]:
     """Return (doc_title, [(kind, text), ...]) where kind is 'heading' or 'para'."""
     soup = BeautifulSoup(html, "lxml")
+    doc_title = ""
     for bad in soup.find_all(["script", "style", "nav", "head", "noscript", "svg", "aside"]):
         if bad.name == "head":
             title_tag = bad.find("title")
@@ -153,10 +158,8 @@ def _extract_leaf_blocks(html: str, rules: RulePack | None) -> tuple[str, list[t
             bad.decompose()
             continue
         bad.decompose()
-    else:
-        doc_title = ""
 
-    # Recover <title> if head wasn't decomposed above
+    # Recover <title> if head wasn't present
     if not doc_title:
         m_title = re.search(r"<title[^>]*>(.*?)</title>", html, re.I | re.S)
         if m_title:
@@ -174,7 +177,7 @@ def _extract_leaf_blocks(html: str, rules: RulePack | None) -> tuple[str, list[t
                 continue
             name = child.name.lower() if child.name else ""
             if name in ("h1", "h2", "h3", "h4"):
-                txt = normalize_text(child.get_text(" "))
+                txt = normalize_text(child.get_text(""))
                 if txt and not _is_boilerplate(txt, rules):
                     items.append(("heading", txt))
             elif name in ("p", "li", "blockquote"):
@@ -183,7 +186,7 @@ def _extract_leaf_blocks(html: str, rules: RulePack | None) -> tuple[str, list[t
                         if not _is_boilerplate(part, rules):
                             items.append(("para", part))
                 else:
-                    txt = normalize_text(child.get_text(" "))
+                    txt = normalize_text(child.get_text(""))
                     if txt and not _is_boilerplate(txt, rules):
                         items.append(("para", txt))
             elif name in ("div", "section", "article"):
@@ -230,9 +233,14 @@ def _parse_epub(file_path: Path, rules: RulePack | None) -> list[_RawChapter]:
             href, media_type, props = manifest.get(idref, ("", "", ""))
             if not href or "nav" in props.split() or "cover" in props.split():
                 continue
-            if media_type and "html" not in media_type and "xml" not in media_type:
+            if media_type and media_type.lower() not in (
+                "application/xhtml+xml",
+                "text/html",
+                "application/html+xml",
+            ):
                 continue
-            full_path = os.path.normpath(os.path.join(opf_dir, href)).replace("\\", "/")
+            clean_href = unquote(href.split("#", 1)[0])
+            full_path = os.path.normpath(os.path.join(opf_dir, clean_href)).replace("\\", "/")
             try:
                 raw_bytes = zf.read(full_path)
             except KeyError:
@@ -483,20 +491,30 @@ def search_fts(
         return []
     if novel_slug:
         validate_slug(novel_slug)
-        match_expr = f"novel_slug:{novel_slug} AND text:({sanitized})"
+        match_expr = f'novel_slug:"{novel_slug}" AND text:({sanitized})'
+        rows = conn.execute(
+            """
+            SELECT p.citation_id, p.novel_slug, c.chapter_num, p.para_idx, p.text
+            FROM paragraphs_fts f
+            JOIN paragraphs p ON p.id = f.rowid
+            JOIN chapters c ON c.id = p.chapter_id
+            WHERE paragraphs_fts MATCH ? AND p.novel_slug = ?
+            ORDER BY f.rank
+            LIMIT ?
+            """,
+            (match_expr, novel_slug, limit),
+        ).fetchall()
     else:
-        match_expr = sanitized
-
-    rows = conn.execute(
-        """
-        SELECT p.citation_id, p.novel_slug, c.chapter_num, p.para_idx, p.text
-        FROM paragraphs_fts f
-        JOIN paragraphs p ON p.id = f.rowid
-        JOIN chapters c ON c.id = p.chapter_id
-        WHERE paragraphs_fts MATCH ?
-        ORDER BY f.rank
-        LIMIT ?
-        """,
-        (match_expr, limit),
-    ).fetchall()
+        rows = conn.execute(
+            """
+            SELECT p.citation_id, p.novel_slug, c.chapter_num, p.para_idx, p.text
+            FROM paragraphs_fts f
+            JOIN paragraphs p ON p.id = f.rowid
+            JOIN chapters c ON c.id = p.chapter_id
+            WHERE paragraphs_fts MATCH ?
+            ORDER BY f.rank
+            LIMIT ?
+            """,
+            (sanitized, limit),
+        ).fetchall()
     return [dict(row) for row in rows]
