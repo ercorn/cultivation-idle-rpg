@@ -29,3 +29,9 @@ build/
 
 # Local novel corpus & derived indexes (never commit copyrighted text)
 .lore-local/
+
+# Python tooling caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
