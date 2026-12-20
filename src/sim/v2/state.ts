@@ -13,6 +13,7 @@ import {
 } from '../world/chunk';
 import { computeVisibility } from '../world/los';
 import { createInitialWeather, type WeatherState } from '../world/weather';
+import type { FoundationGrade } from '../v3/hooks';
 
 export const CURRENT_V2_VERSION = 2;
 export const MAX_CHRONICLE_ENTRIES = 100;
@@ -62,6 +63,11 @@ export interface WorldState {
     bloodlinePurity: number;
     digestionProgress: number;
     knownAbilities: string[];
+    activePaths: string[];
+    pathStages: Record<string, number>;
+    foundationGrade: FoundationGrade;
+    cognitiveStability: number;
+    astralLayer: number;
   };
   protoSkills: ProtoSkillMap;
   inventory: {
@@ -167,6 +173,11 @@ export function createInitialWorldState(seed = 0x517cc1b7, savedAtMs = 0): World
       bloodlinePurity: 0,
       digestionProgress: 0,
       knownAbilities: ['basic_strike', 'shove', 'ember_spark', 'quick_step'],
+      activePaths: ['orthodox_qi'],
+      pathStages: { orthodox_qi: 0 },
+      foundationGrade: 'Common',
+      cognitiveStability: 100,
+      astralLayer: 0,
     },
     protoSkills: createInitialProtoSkills(),
     inventory: {

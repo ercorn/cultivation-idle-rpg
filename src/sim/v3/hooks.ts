@@ -1,7 +1,7 @@
 import type { SurfaceIdValue } from '../data/v2/surfaces';
 import { nextFloat01 } from '../rng';
 import { appendChronicle, markChunkDirty, type WorldState } from '../v2/state';
-import { chunkKey, cloneChunksMap, getOrCreateChunk, worldToChunk } from '../world/chunk';
+import { chunkKey, cloneChunksMap, worldToChunk } from '../world/chunk';
 import { applySurfaceReaction } from '../world/surfaces';
 
 export type FoundationGrade = 'Flawed' | 'Common' | 'Earth' | 'Heaven' | 'Perfect';

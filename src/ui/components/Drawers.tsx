@@ -1,5 +1,9 @@
 import { useState } from 'react';
 import { ITEMS_TABLE } from '../../sim/data/v2/items';
+import { ABILITIES_V3 } from '../../sim/data/v3/abilities';
+import { PATHS_V3 } from '../../sim/data/v3/paths';
+import { collectActiveTags, getNormalizedPowerTier } from '../../sim/v3/paths';
+import { evaluateTagInteractions } from '../../sim/v3/tagMatrix';
 import { PRACTICE_DEFS, PROTO_SKILLS, type ProtoSkillId } from '../../sim/data/v2/skills';
 import { getSkillXpToNext } from '../../sim/entities/skills';
 import type { WorldState } from '../../sim/v2/state';
@@ -91,7 +95,95 @@ export function Drawers({
               <div>
                 Digestion: <span className="font-mono text-gold">{world.cultivator.digestionProgress}%</span>
               </div>
+              <div>
+                Grade: <span className="font-mono text-jade">{world.cultivator.foundationGrade}</span>
+              </div>
+              <div>
+                Stability: <span className="font-mono text-parchment">{world.cultivator.cognitiveStability}%</span>
+              </div>
+              <div>
+                Astral Layer: <span className="font-mono text-gold">{world.cultivator.astralLayer}</span>
+              </div>
+              <div>
+                Power Tier:{' '}
+                <span className="font-mono text-gold">
+                  {getNormalizedPowerTier(world.cultivator.pathStages).toFixed(1)}/10.0
+                </span>
+              </div>
             </div>
+            {(() => {
+              const activeTags = collectActiveTags(world.cultivator.activePaths);
+              const interactions = evaluateTagInteractions(
+                activeTags,
+                world.cultivator.activePaths.length,
+                world.cultivator.bloodlineId ? 1 : 0,
+              );
+              const player = world.entities.slots[0];
+              return (
+                <div className="space-y-1.5 rounded border border-ink-border bg-obsidian p-2 text-[11px]">
+                  <div className="font-semibold text-gold">Active Traditions</div>
+                  <div className="flex flex-wrap gap-1">
+                    {world.cultivator.activePaths.map((pid) => {
+                      const def = PATHS_V3[pid];
+                      const stageIdx = world.cultivator.pathStages[pid] ?? 0;
+                      const stageLabel = def?.stages[stageIdx]?.label ?? `Stage ${stageIdx}`;
+                      return (
+                        <button
+                          key={pid}
+                          type="button"
+                          onClick={() => onAction({ type: 'ADVANCE_PATH', pathId: pid })}
+                          className="rounded border border-jade/40 bg-ink px-1.5 py-0.5 text-parchment hover:border-gold"
+                        >
+                          {def?.name ?? pid}: {stageLabel}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {(interactions.frictions.length > 0 || interactions.synergies.length > 0) && (
+                    <div className="flex flex-wrap gap-1 pt-0.5">
+                      {interactions.frictions.map((f) => (
+                        <span
+                          key={f.id}
+                          title={f.description}
+                          className="rounded border border-red-500/40 bg-red-950/40 px-1.5 py-0.5 text-red-200"
+                        >
+                          {f.label}
+                        </span>
+                      ))}
+                      {interactions.synergies.map((s) => (
+                        <span
+                          key={s.id}
+                          title={s.description}
+                          className="rounded border border-jade/50 bg-jade/15 px-1.5 py-0.5 text-jade"
+                        >
+                          {s.label}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  <div className="pt-1 font-semibold text-parchment-muted">v3 Abilities</div>
+                  <div className="flex flex-wrap gap-1">
+                    {Object.values(ABILITIES_V3).map((ab) => (
+                      <button
+                        key={ab.id}
+                        type="button"
+                        onClick={() =>
+                          onAction({
+                            type: 'CAST_V3_ABILITY',
+                            abilityId: ab.id,
+                            targetWx: player?.wx ?? 0,
+                            targetWy: player?.wy ?? 0,
+                          })
+                        }
+                        className="rounded border border-ink-border bg-ink px-1.5 py-0.5 text-parchment hover:border-gold"
+                      >
+                        {ab.name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
             {(Object.keys(PROTO_SKILLS) as ProtoSkillId[]).map((id) => {
               const def = PROTO_SKILLS[id];
               const state = world.protoSkills[id];

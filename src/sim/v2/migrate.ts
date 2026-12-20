@@ -126,12 +126,43 @@ export function migrateWorldState(raw: unknown): WorldState {
   }
 
   const { dirtyChunks: _omit, ...rest } = raw as unknown as SerializedWorldState;
+  const rawCult = rest.cultivator as Partial<WorldState['cultivator']>;
+  const safeActivePaths =
+    Array.isArray(rawCult.activePaths) && rawCult.activePaths.every((p) => typeof p === 'string')
+      ? rawCult.activePaths
+      : base.cultivator.activePaths;
+  const safePathStages = isPlainRecord(rawCult.pathStages)
+    ? Object.fromEntries(
+        Object.entries(rawCult.pathStages).filter(
+          (entry): entry is [string, number] =>
+            typeof entry[1] === 'number' && Number.isInteger(entry[1]) && entry[1] >= 0,
+        ),
+      )
+    : base.cultivator.pathStages;
   const candidate: WorldState = {
     ...base,
     ...rest,
     cultivator: {
       ...base.cultivator,
-      ...(rest.cultivator as Partial<WorldState['cultivator']>),
+      ...rawCult,
+      activePaths: safeActivePaths,
+      pathStages: safePathStages,
+      foundationGrade:
+        typeof rawCult.foundationGrade === 'string' &&
+        ['Flawed', 'Common', 'Earth', 'Heaven', 'Perfect'].includes(rawCult.foundationGrade)
+          ? rawCult.foundationGrade
+          : base.cultivator.foundationGrade,
+      cognitiveStability:
+        typeof rawCult.cognitiveStability === 'number' &&
+        Number.isFinite(rawCult.cognitiveStability)
+          ? Math.max(0, Math.min(100, rawCult.cognitiveStability))
+          : base.cultivator.cognitiveStability,
+      astralLayer:
+        typeof rawCult.astralLayer === 'number' &&
+        Number.isInteger(rawCult.astralLayer) &&
+        rawCult.astralLayer >= 0
+          ? rawCult.astralLayer
+          : base.cultivator.astralLayer,
     },
     chunks,
     version: CURRENT_V2_VERSION,

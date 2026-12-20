@@ -63,6 +63,26 @@ export function validateWorldState(state: WorldState): void {
     'digestionProgress out of [0,100]',
   );
   assertSim(Array.isArray(c.knownAbilities), 'knownAbilities must be array');
+  assertSim(Array.isArray(c.activePaths), 'activePaths must be array');
+  assertSim(
+    typeof c.pathStages === 'object' && c.pathStages !== null && !Array.isArray(c.pathStages),
+    'pathStages must be record',
+  );
+  for (const [pathId, stage] of Object.entries(c.pathStages)) {
+    assertSim(
+      typeof pathId === 'string' && Number.isInteger(stage) && stage >= 0,
+      `invalid pathStage for ${pathId}`,
+    );
+  }
+  assertSim(
+    ['Flawed', 'Common', 'Earth', 'Heaven', 'Perfect'].includes(c.foundationGrade),
+    'invalid foundationGrade',
+  );
+  assertSim(
+    Number.isFinite(c.cognitiveStability) && c.cognitiveStability >= 0 && c.cognitiveStability <= 100,
+    'cognitiveStability out of [0,100]',
+  );
+  assertSim(Number.isInteger(c.astralLayer) && c.astralLayer >= 0, 'astralLayer must be integer >= 0');
 
   // ProtoSkills
   for (const id of Object.keys(PROTO_SKILLS) as ProtoSkillId[]) {

@@ -1,8 +1,18 @@
 import { ABILITIES_TABLE } from '../data/v2/abilities';
+import { ABILITIES_V3 } from '../data/v3/abilities';
+import { PATHS_V3 } from '../data/v3/paths';
 import { ITEMS_TABLE } from '../data/v2/items';
 import { REALMS_V2 } from '../data/v2/realms';
 import { type CampPracticeId } from '../data/v2/skills';
 import { SurfaceId, TerrainId, isTerrainWalkable } from '../data/v2/surfaces';
+import { runEffectOps } from '../v3/effectVm';
+import {
+  applyFoundationBreakthrough,
+  etchFormationArray,
+  synthesizeBloodline,
+} from '../v3/hooks';
+import { collectActiveTags } from '../v3/paths';
+import { evaluateTagInteractions } from '../v3/tagMatrix';
 import {
   MAX_ENTITIES,
   StatusBit,
@@ -27,6 +37,10 @@ export type PlayerTurnAction =
   | { type: 'ATTEMPT_BREAKTHROUGH' }
   | { type: 'SET_CAMP_PRACTICE'; practiceId: CampPracticeId }
   | { type: 'SET_CAMP_HERE' }
+  | { type: 'CAST_V3_ABILITY'; abilityId: string; targetWx: number; targetWy: number }
+  | { type: 'ADVANCE_PATH'; pathId: string }
+  | { type: 'SYNTHESIZE_BLOODLINE'; bloodlineId: string; donorPurity: number; hasPurifier: boolean }
+  | { type: 'ETCH_FORMATION'; centerWx: number; centerWy: number; radius?: number }
   | { type: 'END_TURN' };
 
 function computePlayerAtk(state: WorldState): number {
@@ -748,6 +762,112 @@ export function stepTurn(inputState: WorldState, action: PlayerTurnAction): Worl
           camp: { ...state.camp, wx: player.wx, wy: player.wy },
         },
         { kind: 'info', message: `Moved Sanctuary Camp to (${player.wx}, ${player.wy}).`, wx: player.wx, wy: player.wy },
+      );
+      break;
+    }
+
+    case 'CAST_V3_ABILITY': {
+      const def = ABILITIES_V3[action.abilityId];
+      if (!def) {
+        return appendChronicle(state, { kind: 'warning', message: `Unknown v3 ability: ${action.abilityId}.` });
+      }
+      const qiCost = def.costs.qi ?? 0;
+      const staminaCost = def.costs.stamina ?? 0;
+      const hpCost = def.costs.hp ?? 0;
+      if (player.qi < qiCost || player.stamina < staminaCost || player.hp <= hpCost) {
+        return appendChronicle(state, { kind: 'warning', message: `Not enough resources for ${def.name}.` });
+      }
+      const range = Math.max(Math.abs(action.targetWx - player.wx), Math.abs(action.targetWy - player.wy));
+      if (range > def.targeting.range) {
+        return appendChronicle(state, { kind: 'warning', message: `${def.name} target out of range.` });
+      }
+      const slots = [...state.entities.slots];
+      slots[0] = {
+        ...player,
+        qi: Math.max(0, player.qi - qiCost),
+        stamina: Math.max(0, player.stamina - staminaCost),
+        hp: Math.max(0, player.hp - hpCost),
+      };
+      const spentState: WorldState = {
+        ...state,
+        entities: { ...state.entities, slots },
+      };
+      next = runEffectOps(spentState, 0, action.targetWx, action.targetWy, def.ops, def.tags);
+      break;
+    }
+
+    case 'ADVANCE_PATH': {
+      const pathDef = PATHS_V3[action.pathId];
+      if (!pathDef) {
+        return appendChronicle(state, { kind: 'warning', message: `Unknown path: ${action.pathId}.` });
+      }
+      const currentStage = state.cultivator.pathStages[action.pathId] ?? 0;
+      const nextStageIdx = currentStage + 1;
+      if (nextStageIdx >= pathDef.stages.length) {
+        return appendChronicle(state, { kind: 'info', message: `${pathDef.name} is already at Apex.` });
+      }
+      const nextStage = pathDef.stages[nextStageIdx]!;
+      if (state.cultivator.comprehension < nextStage.breakthroughCost) {
+        return appendChronicle(state, {
+          kind: 'warning',
+          message: `Need ${nextStage.breakthroughCost} comprehension to advance ${pathDef.name}.`,
+        });
+      }
+      const nextActivePaths = state.cultivator.activePaths.includes(action.pathId)
+        ? state.cultivator.activePaths
+        : [...state.cultivator.activePaths, action.pathId];
+      const nextPathStages = {
+        ...state.cultivator.pathStages,
+        [action.pathId]: nextStageIdx,
+      };
+      const tags = collectActiveTags(nextActivePaths);
+      const interactions = evaluateTagInteractions(
+        tags,
+        nextActivePaths.length,
+        state.cultivator.bloodlineId ? 1 : 0,
+      );
+      const nextInst = Math.min(100, Math.max(0, state.cultivator.instability + interactions.instabilityDelta));
+      const baseState: WorldState = {
+        ...state,
+        cultivator: {
+          ...state.cultivator,
+          comprehension: Math.max(0, state.cultivator.comprehension - nextStage.breakthroughCost),
+          lifespanYears: state.cultivator.lifespanYears + nextStage.lifespanBonusYears,
+          instability: nextInst,
+          activePaths: nextActivePaths,
+          pathStages: nextPathStages,
+        },
+      };
+      const graded = applyFoundationBreakthrough(baseState, 0);
+      next = appendChronicle(
+        {
+          ...graded.state,
+          cultivator: {
+            ...graded.state.cultivator,
+            foundationGrade: graded.grade,
+          },
+        },
+        {
+          kind: 'discovery',
+          message: `Advanced ${pathDef.name} to ${nextStage.label} (Tier ${nextStage.powerTier.toFixed(1)}).`,
+        },
+      );
+      break;
+    }
+
+    case 'SYNTHESIZE_BLOODLINE': {
+      next = synthesizeBloodline(state, action.bloodlineId, action.donorPurity, action.hasPurifier);
+      break;
+    }
+
+    case 'ETCH_FORMATION': {
+      next = etchFormationArray(
+        state,
+        action.centerWx,
+        action.centerWy,
+        action.radius ?? 1,
+        SurfaceId.SpiritWater,
+        6,
       );
       break;
     }

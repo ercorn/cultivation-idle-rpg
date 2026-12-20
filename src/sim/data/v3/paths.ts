@@ -1,4 +1,4 @@
-import type { PathDef } from '../../sim/v3/paths';
+import type { PathDef } from '../../v3/paths';
 
 /**
  * Seven originalized cultivation traditions mapped onto the unified 0.0-10.0 power envelope.
