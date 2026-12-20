@@ -5,6 +5,7 @@ import json
 import sys
 from pathlib import Path
 
+from lore_ingest.compile_pack import compile_content_pack
 from lore_ingest.db import init_db, validate_slug
 from lore_ingest.extract import import_gemini_batch, run_extraction_jobs
 from lore_ingest.ingest import ingest_file, search_fts
@@ -87,6 +88,12 @@ def main(argv: list[str] | None = None) -> int:
     p_terms.add_argument("--novel", required=True)
     p_terms.add_argument("--category", default=None)
     p_terms.add_argument("--limit", type=int, default=25)
+
+    p_cp = sub.add_parser("compile-pack", help="Compile verified lore cards into $0 v3 JSON packs")
+    p_cp.add_argument("--cards-dir", type=Path, required=True)
+    p_cp.add_argument("--out-dir", type=Path, required=True)
+    p_cp.add_argument("--scrub-map", type=Path, default=None)
+    p_cp.add_argument("--blocked-terms", type=Path, default=None)
 
     p_wa = sub.add_parser("wiki-audit", help="Audit mined terms against MediaWiki categories")
     p_wa.add_argument("--novel", required=True)
@@ -187,6 +194,16 @@ def main(argv: list[str] | None = None) -> int:
             params.append(args.limit)
             rows = [dict(r) for r in conn.execute(sql, params).fetchall()]
             print(json.dumps(rows, indent=2))
+        elif args.cmd == "compile-pack":
+            smap = json.loads(args.scrub_map.read_text(encoding="utf-8")) if args.scrub_map else {}
+            blocked = json.loads(args.blocked_terms.read_text(encoding="utf-8")) if args.blocked_terms else []
+            manifest = compile_content_pack(
+                args.cards_dir,
+                args.out_dir,
+                scrub_map=smap,
+                blocked_terms=blocked,
+            )
+            print(json.dumps(manifest, indent=2))
         elif args.cmd == "wiki-audit":
             validate_slug(args.novel)
             rules = load_rules(args.rules_dir, novel_slug=args.novel)
