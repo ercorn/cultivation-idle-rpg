@@ -59,6 +59,12 @@ def compile_content_pack(
     paths: list[dict[str, Any]] = []
     monsters: list[dict[str, Any]] = []
     arcs: list[dict[str, Any]] = []
+    seen_ids: dict[str, set[str]] = {
+        "abilities": set(),
+        "paths": set(),
+        "monsters": set(),
+        "arcs": set(),
+    }
 
     if cards_dir.exists():
         for card_path in sorted(cards_dir.glob("*.json")):
@@ -79,22 +85,36 @@ def compile_content_pack(
             }
 
             if category in ("ability", "technique", "spell"):
+                bucket = "abilities"
                 entry["pathId"] = str(card.get("path_id", "orthodox_qi"))
                 entry["slot"] = str(card.get("slot", "action"))
                 entry["targeting"] = card.get("targeting", {"shape": "single", "range": 2, "requiresLoS": True})
                 entry["costs"] = card.get("costs", {"qi": 5, "stamina": 4})
                 entry["ops"] = card.get("ops", [{"op": "DAMAGE", "amount": 8, "element": "qi"}])
-                abilities.append(entry)
+                target_list = abilities
             elif category in ("path", "realm", "system"):
-                paths.append(entry)
+                bucket = "paths"
+                target_list = paths
             elif category in ("monster", "beast", "creature"):
-                monsters.append(entry)
+                bucket = "monsters"
+                target_list = monsters
             elif category in ("arc", "event"):
-                arcs.append(entry)
+                bucket = "arcs"
+                target_list = arcs
             else:
-                abilities.append(entry)
+                bucket = "abilities"
+                entry["pathId"] = str(card.get("path_id", "orthodox_qi"))
+                entry["slot"] = str(card.get("slot", "action"))
+                entry["targeting"] = card.get("targeting", {"shape": "single", "range": 2, "requiresLoS": True})
+                entry["costs"] = card.get("costs", {"qi": 5, "stamina": 4})
+                entry["ops"] = card.get("ops", [{"op": "DAMAGE", "amount": 8, "element": "qi"}])
+                target_list = abilities
 
             _assert_no_blocked_terms(entry, blocked, card_path.name)
+            if entry["id"] in seen_ids[bucket]:
+                raise ValueError(f"Duplicate id '{entry['id']}' in {bucket} from {card_path.name}")
+            seen_ids[bucket].add(entry["id"])
+            target_list.append(entry)
 
     out_dir.mkdir(parents=True, exist_ok=True)
     manifest = {

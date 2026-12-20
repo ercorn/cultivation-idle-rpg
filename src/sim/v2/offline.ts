@@ -224,7 +224,9 @@ export function stepWorldOffline(
   }
 
   // Advance emergent story arcs & autonomous Tier 2 NPCs across the elapsed offline window
+  const preArcChronicleLen = current.chronicle.length;
   current = advanceActiveArcs(current, hours);
+  eventsLogged += Math.max(0, current.chronicle.length - preArcChronicleLen);
   const npcTick = tickNotableNpcsOffline(current.notableNpcs, hours, current.rngState);
   current = {
     ...current,

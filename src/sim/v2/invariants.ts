@@ -160,22 +160,46 @@ export function validateWorldState(state: WorldState): void {
   for (let i = 0; i < state.activeArcs.length; i++) {
     const a = state.activeArcs[i];
     assertSim(a !== null && typeof a === 'object', `activeArcs[${i}] invalid`);
-    assertSim(typeof a.id === 'string' && typeof a.arcDefId === 'string', `activeArcs[${i}] ids invalid`);
+    assertSim(
+      typeof a.id === 'string' && a.id.trim().length > 0 && typeof a.arcDefId === 'string' && a.arcDefId.trim().length > 0,
+      `activeArcs[${i}] ids invalid`,
+    );
     assertSim(Number.isInteger(a.stageIndex) && a.stageIndex >= 0, `activeArcs[${i}].stageIndex invalid`);
     assertFiniteNonNegative(a.elapsedHours, `activeArcs[${i}].elapsedHours`);
-    assertSim(Number.isInteger(a.mx) && Number.isInteger(a.my), `activeArcs[${i}] coords invalid`);
+    assertSim(
+      Number.isInteger(a.mx) && a.mx >= 0 && a.mx <= 255 && Number.isInteger(a.my) && a.my >= 0 && a.my <= 255,
+      `activeArcs[${i}] coords invalid`,
+    );
   }
   assertSim(
     Array.isArray(state.notableNpcs) && state.notableNpcs.length <= MAX_NOTABLE_NPCS,
     'notableNpcs exceeds max capacity',
   );
+  const validMemKinds = new Set(['greet', 'spar', 'gift', 'trade']);
   for (let i = 0; i < state.notableNpcs.length; i++) {
     const n = state.notableNpcs[i];
     assertSim(n !== null && typeof n === 'object', `notableNpcs[${i}] invalid`);
-    assertSim(typeof n.id === 'string' && typeof n.name === 'string', `notableNpcs[${i}] ids invalid`);
+    assertSim(
+      typeof n.id === 'string' && n.id.trim().length > 0 && typeof n.name === 'string' && n.name.trim().length > 0,
+      `notableNpcs[${i}] ids invalid`,
+    );
+    assertSim(typeof n.role === 'string' && typeof n.faction === 'string' && typeof n.trait === 'string' && typeof n.goal === 'string', `notableNpcs[${i}] metadata invalid`);
+    assertSim(Number.isInteger(n.mx) && Number.isInteger(n.my), `notableNpcs[${i}] coords invalid`);
     assertSim(Number.isFinite(n.powerTier) && n.powerTier >= 0 && n.powerTier <= 10, `notableNpcs[${i}].powerTier invalid`);
     assertSim(Number.isFinite(n.favor) && n.favor >= -100 && n.favor <= 100, `notableNpcs[${i}].favor invalid`);
     assertSim(Number.isFinite(n.grudge) && n.grudge >= 0 && n.grudge <= 100, `notableNpcs[${i}].grudge invalid`);
     assertSim(Array.isArray(n.memories) && n.memories.length <= MAX_NPC_MEMORIES, `notableNpcs[${i}].memories invalid`);
+    for (let j = 0; j < n.memories.length; j++) {
+      const m = n.memories[j];
+      assertSim(
+        m !== null &&
+          typeof m === 'object' &&
+          Number.isFinite(m.tick) &&
+          m.tick >= 0 &&
+          validMemKinds.has(m.kind) &&
+          typeof m.summary === 'string',
+        `notableNpcs[${i}].memories[${j}] invalid`,
+      );
+    }
   }
 }

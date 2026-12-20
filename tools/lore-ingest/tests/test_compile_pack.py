@@ -61,3 +61,16 @@ def test_compile_pack_fails_fast_if_blocked_term_survives(tmp_path: Path) -> Non
 
     with pytest.raises(ValueError, match="Klein Moretti"):
         compile_content_pack(cards_dir, out_dir, blocked_terms=["Klein Moretti"])
+
+
+def test_compile_pack_rejects_duplicate_ids(tmp_path: Path) -> None:
+    cards_dir = tmp_path / "cards"
+    out_dir = tmp_path / "out"
+    cards_dir.mkdir()
+    for fname in ("a.json", "b.json"):
+        (cards_dir / fname).write_text(
+            json.dumps({"canonical_name": "Same Art", "category": "ability", "power_tier": 1.0}),
+            encoding="utf-8",
+        )
+    with pytest.raises(ValueError, match="Duplicate id"):
+        compile_content_pack(cards_dir, out_dir)

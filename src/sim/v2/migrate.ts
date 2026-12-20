@@ -205,7 +205,9 @@ export function migrateWorldState(raw: unknown): WorldState {
             (a): a is WorldState['activeArcs'][number] =>
               isPlainRecord(a) &&
               typeof a.id === 'string' &&
+              a.id.trim().length > 0 &&
               typeof a.arcDefId === 'string' &&
+              a.arcDefId.trim().length > 0 &&
               typeof a.stageIndex === 'number' &&
               Number.isInteger(a.stageIndex) &&
               a.stageIndex >= 0 &&
@@ -214,35 +216,66 @@ export function migrateWorldState(raw: unknown): WorldState {
               a.elapsedHours >= 0 &&
               typeof a.mx === 'number' &&
               Number.isInteger(a.mx) &&
+              a.mx >= 0 &&
+              a.mx <= 255 &&
               typeof a.my === 'number' &&
-              Number.isInteger(a.my),
+              Number.isInteger(a.my) &&
+              a.my >= 0 &&
+              a.my <= 255,
           )
           .slice(0, MAX_ACTIVE_ARCS)
       : [],
-    notableNpcs: Array.isArray(raw.notableNpcs)
-      ? raw.notableNpcs
-          .filter(
-            (n): n is WorldState['notableNpcs'][number] =>
-              isPlainRecord(n) &&
-              typeof n.id === 'string' &&
-              typeof n.name === 'string' &&
-              typeof n.powerTier === 'number' &&
-              Number.isFinite(n.powerTier) &&
-              n.powerTier >= 0 &&
-              n.powerTier <= 10 &&
-              typeof n.favor === 'number' &&
-              Number.isFinite(n.favor) &&
-              n.favor >= -100 &&
-              n.favor <= 100 &&
-              typeof n.grudge === 'number' &&
-              Number.isFinite(n.grudge) &&
-              n.grudge >= 0 &&
-              n.grudge <= 100 &&
-              Array.isArray(n.memories),
-          )
-          .map((n) => ({ ...n, memories: n.memories.slice(-MAX_NPC_MEMORIES) }))
-          .slice(0, MAX_NOTABLE_NPCS)
-      : base.notableNpcs,
+    notableNpcs: (() => {
+      if (!Array.isArray(raw.notableNpcs)) return base.notableNpcs;
+      const validKinds = new Set(['greet', 'spar', 'gift', 'trade']);
+      const parsed = raw.notableNpcs
+        .filter(
+          (n): n is WorldState['notableNpcs'][number] =>
+            isPlainRecord(n) &&
+            typeof n.id === 'string' &&
+            n.id.trim().length > 0 &&
+            typeof n.name === 'string' &&
+            n.name.trim().length > 0 &&
+            typeof n.role === 'string' &&
+            typeof n.faction === 'string' &&
+            typeof n.trait === 'string' &&
+            typeof n.goal === 'string' &&
+            typeof n.mx === 'number' &&
+            Number.isInteger(n.mx) &&
+            typeof n.my === 'number' &&
+            Number.isInteger(n.my) &&
+            typeof n.powerTier === 'number' &&
+            Number.isFinite(n.powerTier) &&
+            n.powerTier >= 0 &&
+            n.powerTier <= 10 &&
+            typeof n.favor === 'number' &&
+            Number.isFinite(n.favor) &&
+            n.favor >= -100 &&
+            n.favor <= 100 &&
+            typeof n.grudge === 'number' &&
+            Number.isFinite(n.grudge) &&
+            n.grudge >= 0 &&
+            n.grudge <= 100 &&
+            Array.isArray(n.memories),
+        )
+        .map((n) => ({
+          ...n,
+          memories: n.memories
+            .filter(
+              (m): m is WorldState['notableNpcs'][number]['memories'][number] =>
+                isPlainRecord(m) &&
+                typeof m.tick === 'number' &&
+                Number.isFinite(m.tick) &&
+                m.tick >= 0 &&
+                typeof m.kind === 'string' &&
+                validKinds.has(m.kind) &&
+                typeof m.summary === 'string',
+            )
+            .slice(-MAX_NPC_MEMORIES),
+        }))
+        .slice(0, MAX_NOTABLE_NPCS);
+      return parsed.length > 0 ? parsed : base.notableNpcs;
+    })(),
   };
 
   validateWorldState(candidate);

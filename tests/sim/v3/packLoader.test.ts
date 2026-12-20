@@ -18,12 +18,13 @@ describe('v3 runtime content pack loader', () => {
         ops: [{ op: 'DAMAGE', amount: 10, element: 'qi' }],
       },
       { id: '', name: 'Broken', ops: [] },
+      { id: 'bad_ops', name: 'Bad Ops', pathId: 'orthodox_qi', minTier: 1, ops: [null] },
       null,
     ];
 
     const res = validateContentPack(rawPack, ABILITIES_V3);
     expect(Object.keys(ABILITIES_V3).length).toBe(baseCount);
-    expect(res.rejectedCount).toBe(2);
+    expect(res.rejectedCount).toBe(3);
     expect(res.abilities.jade_palm_pulse).toBeDefined();
     expect(res.abilities.jade_palm_pulse!.minTier).toBe(10.0);
   });

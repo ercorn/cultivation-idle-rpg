@@ -35,6 +35,10 @@ export function validateContentPack(
     const minTier = item.minTier;
     const ops = item.ops;
 
+    const opsValid =
+      Array.isArray(ops) &&
+      ops.length > 0 &&
+      ops.every((o) => isPlainObject(o) && typeof o.op === 'string' && o.op.trim().length > 0);
     if (
       typeof id !== 'string' ||
       id.trim().length === 0 ||
@@ -43,8 +47,7 @@ export function validateContentPack(
       typeof pathId !== 'string' ||
       typeof minTier !== 'number' ||
       !Number.isFinite(minTier) ||
-      !Array.isArray(ops) ||
-      ops.length === 0
+      !opsValid
     ) {
       rejectedCount++;
       continue;
