@@ -1,0 +1,142 @@
+{
+  "min_chapters": 2,
+  "stop_words": [
+    "The", "A", "An", "And", "Or", "But", "If", "When", "While", "After", "Before",
+    "Since", "Until", "Because", "Although", "Though", "However", "Therefore", "Meanwhile",
+    "Suddenly", "Immediately", "Then", "Now", "Here", "There", "This", "That", "These",
+    "Those", "What", "Who", "Where", "Why", "How", "Which", "Whose", "Whom", "He", "She",
+    "It", "They", "We", "You", "I", "His", "Her", "Its", "Their", "Our", "Your", "My",
+    "Yes", "No", "Not", "Just", "Only", "Even", "Still", "Also", "Very", "Too", "In",
+    "On", "At", "To", "From", "With", "Without", "For", "Of", "By", "As", "Into", "Onto",
+    "Upon", "Under", "Over", "Between", "Through", "During", "Within", "Beyond", "Chapter",
+    "Elder", "Patriarch", "Master", "Senior", "Junior", "Brother", "Sister", "Young", "Sir",
+    "Lady", "Lord", "Miss", "Mister", "Mr", "Mrs", "Ms", "Uncle", "Aunt", "Grandpa"
+  ],
+  "exclude_phrases": [
+    "Early Stage", "Mid Stage", "Late Stage", "Peak Stage", "Initial Stage", "Medial Stage",
+    "Great Circle", "Great Completion", "Half Step", "Next Step", "First Step", "Last Step",
+    "Right Palm", "Left Palm", "Right Hand", "Left Hand", "Senior Brother", "Junior Brother",
+    "Senior Sister", "Junior Sister", "Young Master", "Old Man", "Old Monster", "Outer Sect",
+    "Inner Sect", "Fellow Daoist", "Fellow Daoists", "Main Body", "True Body", "Good Luck",
+    "Thank You", "Of Course", "No Matter", "At Least", "Right Now", "Even Though", "In Fact"
+  ],
+  "boilerplate_patterns": [
+    "^\\s*Translator\\s*:",
+    "^\\s*Editor\\s*:",
+    "^\\s*Proofreader\\s*:",
+    "^\\s*TL\\s*Note\\s*:",
+    "^\\s*PR\\s*:",
+    "^\\s*\\(End of this chapter\\)\\s*$",
+    "^\\s*--+>\\s*$",
+    "^\\s*<!--.*-->\\s*$",
+    "^\\s*(?:Previous|Next)\\s+Chapter\\b",
+    "^\\s*Read\\s+at\\s+https?://",
+    "^\\s*Support\\s+(?:us\\s+)?on\\s+Patreon"
+  ],
+  "categories": {
+    "realm": {
+      "priority": 40,
+      "suffixes": ["Realm", "Stage", "Layer", "Sequence", "Circle", "Boundary", "Domain", "Kalpa"],
+      "hearst_patterns": [
+        "(?:broke through to|reached|advanced to|stepped into|entered|attained)\\s+(?:the\\s+)?((?:[A-Z][\\w'-]*)(?:\\s+(?:of|the|in|to|and|[A-Z][\\w'-]*|[0-9]+(?:st|nd|rd|th)?)){0,5})"
+      ],
+      "exclude_phrases": ["Early Stage", "Mid Stage", "Late Stage", "Peak Stage", "Next Stage", "First Layer", "Second Layer"]
+    },
+    "bloodline_pathway": {
+      "priority": 35,
+      "suffixes": ["Pathway", "Bloodline", "Physique", "Constitution", "Body", "Totem", "Mark", "Meridian", "Meridians"],
+      "hearst_patterns": [
+        "(?:awakened|purified|refined|transplanted|consumed|digested)\\s+(?:the\\s+)?((?:[A-Z][\\w'-]*)(?:\\s+(?:of|the|in|to|and|[A-Z][\\w'-]*|[0-9]+(?:st|nd|rd|th)?)){0,5})"
+      ],
+      "exclude_phrases": ["Physical Body", "Dead Body", "Main Body", "True Body", "Spiritual Body"]
+    },
+    "ability": {
+      "priority": 30,
+      "suffixes": ["Hex", "Palm", "Fist", "Sword", "Blade", "Art", "Technique", "Spell", "Incantation", "Slash", "Grasp", "Bash", "Seal", "Finger", "Eye", "Eyes", "Sutra", "Codex", "Manual", "Formation", "Array", "Scripture"],
+      "hearst_patterns": [
+        "(?:mastered|unleashed|cast|executed|cultivated|comprehended|activated|performed)\\s+(?:the\\s+)?((?:[A-Z][\\w'-]*)(?:\\s+(?:of|the|in|to|and|[A-Z][\\w'-]*|[0-9]+(?:st|nd|rd|th)?)){0,5})"
+      ],
+      "exclude_phrases": ["Iron Sword", "Wooden Sword", "Right Palm", "Left Palm", "Right Hand", "Secret Art"]
+    },
+    "item_pill": {
+      "priority": 25,
+      "suffixes": ["Pill", "Elixir", "Potion", "Herb", "Fruit", "Lotus", "Grass", "Flower", "Ginseng", "Talisman", "Artifact", "Treasure", "Armor", "Robe", "Ring", "Bottle", "Cauldron", "Furnace", "Mirror", "Compass", "Scroll", "Stone", "Stones", "Crystal", "Jade"],
+      "hearst_patterns": [
+        "(?:swallowed|refined|brewed|forged|took out|consumed)\\s+(?:a|an|the)?\\s*((?:[A-Z][\\w'-]*)(?:\\s+(?:of|the|in|to|and|[A-Z][\\w'-]*|[0-9]+(?:st|nd|rd|th)?)){0,5})"
+      ],
+      "exclude_phrases": ["Spirit Stone", "Spirit Stones", "Medicinal Pill", "Magic Artifact"]
+    },
+    "faction": {
+      "priority": 20,
+      "suffixes": ["Sect", "Clan", "Tribe", "Pavilion", "Palace", "Hall", "Temple", "Church", "Order", "Association", "Guild", "Academy", "Empire", "Kingdom", "Dynasty", "Family", "City", "Tower", "Organization"],
+      "hearst_patterns": [],
+      "exclude_phrases": ["Outer Sect", "Inner Sect", "Main Hall", "Great Hall", "Our Sect"]
+    },
+    "location": {
+      "priority": 15,
+      "suffixes": ["Mountain", "Mountains", "Peak", "Valley", "Forest", "Gorge", "River", "Sea", "Ocean", "Lake", "Desert", "Swamp", "Plain", "Plains", "Island", "Continent", "World", "Plane", "Abyss", "Ruins", "Cave", "Grotto", "Canyon", "Cliff"],
+      "hearst_patterns": [],
+      "exclude_phrases": ["This World", "That World", "Other World", "Outside World", "Mortal World"]
+    },
+    "character": {
+      "priority": 10,
+      "suffixes": [],
+      "hearst_patterns": [],
+      "exclude_phrases": []
+    }
+  },
+  "context_roles": {
+    "definition_cue": [
+      "\\bknown as\\b",
+      "\\bis called\\b",
+      "\\bdivided into\\b",
+      "\\bconsists? of\\b",
+      "\\bfirst volume\\b",
+      "\\bsecond volume\\b",
+      "\\brefers? to\\b",
+      "\\bin other words\\b"
+    ],
+    "combat": [
+      "\\bunleashed\\b",
+      "\\bcast\\s+(?:the|a|his|her|this|an)\\b(?!\\s+(?:glance|shadow|aside|doubt|look))",
+      "\\bshattered\\b",
+      "\\bdodged\\b",
+      "\\bdeflected\\b",
+      "\\bslashed\\b",
+      "\\bexploded\\b",
+      "\\bstruck\\s+(?:out|at|towards|the|him|her|it)\\b"
+    ],
+    "breakthrough": [
+      "\\bbroke\\s+through\\s+to\\b",
+      "\\bbreakthrough\\b",
+      "\\bcondensed\\b",
+      "\\btribulation\\b",
+      "\\bdigest(?:ed|ing)?\\s+(?:the\\s+)?potion\\b",
+      "\\badvancement\\b",
+      "\\bbottleneck\\b",
+      "\\bascended\\b"
+    ],
+    "cost_limit": [
+      "\\bbacklash\\b",
+      "\\bexhausted\\b",
+      "\\bcooldown\\b",
+      "\\bloss\\s+of\\s+control\\b",
+      "\\bpay\\s+(?:a|the)\\s+price\\b",
+      "\\bdrawback\\b",
+      "\\bside\\s+effect\\b",
+      "\\bdrained\\b",
+      "\\blifespan\\b"
+    ],
+    "evolution_upgrade": [
+      "\\bevolved\\b",
+      "\\bupgraded\\b",
+      "\\bmutated\\b",
+      "\\bperfected\\b",
+      "\\bsecond\\s+stage\\b",
+      "\\bweakness\\b",
+      "\\bcountered\\b",
+      "\\btrue\\s+nature\\b",
+      "\\btransformed\\s+into\\b"
+    ]
+  }
+}

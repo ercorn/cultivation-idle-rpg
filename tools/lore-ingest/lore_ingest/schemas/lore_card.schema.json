@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "LoreCard",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "novel",
+    "term",
+    "category",
+    "status",
+    "summary",
+    "summary_citations",
+    "effects",
+    "costs_and_limits",
+    "prerequisites",
+    "first_chapter"
+  ],
+  "properties": {
+    "novel": { "type": "string", "minLength": 1 },
+    "term": { "type": "string", "minLength": 1 },
+    "category": { "type": "string", "minLength": 1 },
+    "status": { "type": "string", "enum": ["grounded", "unknown", "partial"] },
+    "summary": { "type": "string" },
+    "summary_citations": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "effects": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/claim" }
+    },
+    "costs_and_limits": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/claim" }
+    },
+    "prerequisites": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/claim" }
+    },
+    "first_chapter": { "type": "integer", "minimum": 1 }
+  },
+  "$defs": {
+    "claim": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text", "evidence_quote", "citations"],
+      "properties": {
+        "text": { "type": "string", "minLength": 1 },
+        "evidence_quote": { "type": "string", "minLength": 5 },
+        "citations": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 }
+        }
+      }
+    }
+  }
+}
