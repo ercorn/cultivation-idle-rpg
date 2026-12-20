@@ -49,6 +49,19 @@ export function validateWorldState(state: WorldState): void {
   assertSim(c.hunger <= c.maxHunger + 1e-6, 'hunger exceeds maxHunger');
   assertFiniteNonNegative(c.weaponDurability, 'weaponDurability');
   assertFiniteNonNegative(c.armorDurability, 'armorDurability');
+  assertSim(
+    Number.isFinite(c.foundationQuality) && c.foundationQuality >= 0 && c.foundationQuality <= 100,
+    'foundationQuality out of [0,100]',
+  );
+  assertSim(Number.isInteger(c.bodyStage) && c.bodyStage >= 0 && c.bodyStage <= 4, 'bodyStage out of [0,4]');
+  assertSim(
+    Number.isFinite(c.bloodlinePurity) && c.bloodlinePurity >= 0 && c.bloodlinePurity <= 100,
+    'bloodlinePurity out of [0,100]',
+  );
+  assertSim(
+    Number.isFinite(c.digestionProgress) && c.digestionProgress >= 0 && c.digestionProgress <= 100,
+    'digestionProgress out of [0,100]',
+  );
   assertSim(Array.isArray(c.knownAbilities), 'knownAbilities must be array');
 
   // ProtoSkills

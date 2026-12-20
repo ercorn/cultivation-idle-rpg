@@ -73,6 +73,25 @@ export function Drawers({
       <div className="max-h-72 overflow-y-auto p-3 text-xs">
         {activeTab === 'skills' && (
           <div className="space-y-2">
+            <div className="grid grid-cols-2 gap-1.5 rounded border border-gold/30 bg-obsidian p-2 text-[11px]">
+              <div>
+                Foundation: <span className="font-mono text-gold">{world.cultivator.foundationQuality}%</span>
+              </div>
+              <div>
+                Body Stage: <span className="font-mono text-jade">{world.cultivator.bodyStage}/4</span>
+              </div>
+              <div>
+                Bloodline:{' '}
+                <span className="font-mono text-parchment">
+                  {world.cultivator.bloodlineId
+                    ? `${world.cultivator.bloodlineId.replace(/_/g, ' ')} (${world.cultivator.bloodlinePurity}%)`
+                    : 'Mortal'}
+                </span>
+              </div>
+              <div>
+                Digestion: <span className="font-mono text-gold">{world.cultivator.digestionProgress}%</span>
+              </div>
+            </div>
             {(Object.keys(PROTO_SKILLS) as ProtoSkillId[]).map((id) => {
               const def = PROTO_SKILLS[id];
               const state = world.protoSkills[id];
