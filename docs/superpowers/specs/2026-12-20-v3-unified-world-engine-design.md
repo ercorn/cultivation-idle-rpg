@@ -143,12 +143,12 @@ To make the world feel alive with wildlife, monsters, rivals, and mentors (detai
 
 ---
 
-## 7. Quota-Safe Corpus-to-Content-Pack Compiler
+## 7. `$0` Extra Spend Corpus-to-Content-Pack Compiler
 
-- **Primary Extraction Backend — Gemini Batch API (No Local Ollama Required):**
-  - Runs asynchronously via JSONL using a **separate pay-as-you-go Gemini API key** at the **50% batch discount** — completely avoiding interactive IDE/work quota consumption.
-  - Because `tools/lore-ingest/` already compresses 33.7M words into ~1–2k-token **Evidence Dossiers**, batching hundreds of abilities/realms/monsters costs pennies instead of blowing through quota.
-  - `export-only` remains available for ad-hoc manual inspection of individual dossiers.
+- **Strict Budget Constraint — `$0` Extra Spend (No Paid APIs, No Local Ollama):**
+  - Do **not** use a paid external Gemini Batch API key or run local Ollama (GTX 1080 Ti hardware limit).
+  - Instead, rely on our deterministic `tools/lore-ingest/` pipeline to compress 33.7M words into compact, citation-backed ~1–2k-token **Evidence Dossiers** (`export-only`), then process them selectively using **existing Antigravity IDE quota** in high-ROI batches (top post-AC `score` + Wiki Audit coverage first).
+  - Slice 3 will also research **zero-cost / free-tier extraction options** (e.g., free-tier model endpoints or further deterministic rule-based extraction) to expand coverage without touching work/IDE quota.
 - **Originalization & Compile Step (`compile_pack.py`):**
   - Reads verified `.lore-local/cards/` + reconciliation rules, strips/replaces copyrighted character/continent names, normalizes stats onto the `0.0–10.0` power envelope, and emits validated **Content Packs** (`src/sim/data/v3/packs/{paths,abilities,items,monsters,arcs}.json`).
   - Adding 50 new abilities or a new monster roster requires **zero changes to `turn.ts` or `GridCanvas.tsx`**.
@@ -159,4 +159,4 @@ To make the world feel alive with wildlife, monsters, rivals, and mentors (detai
 
 1. **Slice 1 — Composable Kernel:** `PathDef` (`0.0–10.0`), `TAG_INTERACTION_MATRIX`, `EffectOp[]` Ability VM, and the 6 targeted mechanic hooks replacing hardcoded `if` branches in `turn.ts`.
 2. **Slice 2 — Macro Atlas, Upper Planes, Ecology & Multi-Lifetime Legacy:** `256×256` 4-pass worldgen + World Map zoom view + `planeId` support + biome wildlife/monsters + persistent legacy loop (validated against the 11-Book Litmus Test).
-3. **Slice 3 — Story-Archetype Engine, Tiered NPCs & Content Pack Compiler:** `EventArcDef` engine, Tier 1/Tier 2 NPC memory & dialogue systems, and Gemini Batch → `compile_pack.py` content packs covering all 11 books' mechanics and enemy archetypes.
+3. **Slice 3 — Story-Archetype Engine, Tiered NPCs & Content Pack Compiler:** `EventArcDef` engine, Tier 1/Tier 2 NPC memory & dialogue systems, and `$0` surgical `export-only` dossiers (plus researched free-tier options) → `compile_pack.py` content packs covering all 11 books' mechanics and enemy archetypes.

@@ -40,8 +40,9 @@ Our generated Super-Continent + Upper Planes does **not** copy book names or plo
 
 ---
 
-## Track D — Quota-Safe Content Extraction (Replacing Local Ollama)
-- [ ] **Gemini Batch API Workflow:** Configure `tools/lore-ingest/` `gemini-batch` flow using a **dedicated API key** (billing/quota completely separate from IDE/work quota) with the **50% async batch discount**.
+## Track D — `$0` Extra Spend Content Extraction (No Local Ollama, No Paid APIs)
+- [ ] **Surgical `export-only` Dossier Workflow:** Use `tools/lore-ingest/` to generate compact, citation-backed ~1–2k-token dossiers from `.lore-local/corpus.sqlite` and selectively interpret them with **existing Antigravity IDE models/quota** so usage stays minimal.
+- [ ] **Research Free-Tier / Zero-Cost Extraction Options:** Before Slice 3 scales to hundreds of terms, evaluate strictly `$0` options (free-tier rate-limited model endpoints, expanded deterministic rule-based regex/AST extractors in `tools/lore-ingest/`, and manual curation) — no paid external billing.
 - [ ] **High-ROI Dossier Prioritization:** Run extraction first on top-frequency abilities, realms, bloodlines, and monster species (sorted by post-AC `score` + Wiki Audit coverage) rather than all 22,000+ raw terms.
 - [ ] **Originalization & Schema Compile Pass (`compile_pack.py`):** Define strict name-scrubbing/originalization rules and Zod/TS validation before emitting `src/sim/data/v3/packs/*.json`.
 
