@@ -153,13 +153,17 @@ export function ActionBar({
         ))}
       </div>
       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-        {Object.values(ABILITIES_V3).slice(0, 4).map((ab) => {
+        {Object.values(ABILITIES_V3).map((ab) => {
           const armedKey = `v3:${ab.id}`;
           const isArmed = armedAbilityId === armedKey;
+          const noSlot =
+            (ab.slot === 'action' && !world.turnEconomy.hasAction) ||
+            (ab.slot === 'swift' && !world.turnEconomy.hasSwift);
           return (
             <button
               key={ab.id}
               type="button"
+              disabled={noSlot}
               onClick={() => {
                 if (ab.targeting.shape === 'self') {
                   onArmAbility(null);
@@ -174,9 +178,11 @@ export function ActionBar({
                 }
               }}
               className={`rounded border px-2 py-1 text-[11px] transition ${
-                isArmed
-                  ? 'border-cyan-400 bg-cyan-500/20 text-cyan-200'
-                  : 'border-ink-border bg-obsidian text-parchment-muted hover:border-cyan-400/60 hover:text-parchment'
+                noSlot
+                  ? 'cursor-not-allowed border-ink-border/50 bg-obsidian text-parchment-muted/40'
+                  : isArmed
+                    ? 'border-cyan-400 bg-cyan-500/20 text-cyan-200'
+                    : 'border-ink-border bg-obsidian text-parchment-muted hover:border-cyan-400/60 hover:text-parchment'
               }`}
             >
               <span className="mr-1 font-mono text-[10px] text-cyan-300">[v3]</span>

@@ -1,9 +1,9 @@
 import { useMemo } from 'react';
+import { BIOMES_TABLE } from '../../sim/data/v2/biomes';
 import { REALMS_V2 } from '../../sim/data/v2/realms';
 import { getEfficiencyPct } from '../../sim/entities/skills';
 import type { WorldState } from '../../sim/v2/state';
-import { generateMacroAtlas } from '../../sim/v3/macroAtlas';
-import { getMacroRegionSummary } from '../../sim/v3/worldBridge';
+import { getMacroRegionSummary, getOrBuildMacroAtlas } from '../../sim/v3/worldBridge';
 
 interface StatusBarProps {
   world: WorldState;
@@ -21,11 +21,17 @@ export function StatusBar({ world }: StatusBarProps) {
   const realm = REALMS_V2[world.cultivator.realmIndex] ?? REALMS_V2[0]!;
   const effPct = getEfficiencyPct(player.stamina, player.maxStamina, world.protoSkills.famine.rank);
   const powerRank = computePowerRank(world);
-  const atlas = useMemo(() => generateMacroAtlas(world.worldSeed), [world.worldSeed]);
+  const atlas = useMemo(() => getOrBuildMacroAtlas(world.worldSeed), [world.worldSeed]);
   const region = useMemo(
     () => getMacroRegionSummary(atlas, player.wx, player.wy),
     [atlas, player.wx, player.wy],
   );
+  const regionDist = region.nearestSite
+    ? Math.round(
+        Math.hypot(region.nearestSite.mx - region.mx, region.nearestSite.my - region.my),
+      )
+    : null;
+  const tacticalBiomeName = BIOMES_TABLE[region.tacticalBiome]?.name ?? 'Wilds';
 
   return (
     <header className="sticky top-0 z-20 border-b border-ink-border bg-obsidian/95 px-3 py-2 backdrop-blur">
@@ -41,9 +47,9 @@ export function StatusBar({ world }: StatusBarProps) {
             <span className="rounded border border-ink-border bg-ink px-2 py-0.5 text-parchment-muted">
               {world.weather.kind} · {world.weather.temperatureC}°C
             </span>
-            {region.nearestSite && (
+            {world.currentPlane === 0 && region.nearestSite && (
               <span className="rounded border border-jade/30 bg-ink px-2 py-0.5 text-[11px] text-jade">
-                Near {region.nearestSite.name}
+                {tacticalBiomeName} · {region.nearestSite.name} ({regionDist}m)
               </span>
             )}
           </div>

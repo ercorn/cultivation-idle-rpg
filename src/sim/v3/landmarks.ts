@@ -2,6 +2,7 @@ import { SurfaceId, TerrainId } from '../data/v2/surfaces';
 import { CHUNK_SIZE, cloneChunk, type WorldChunk } from '../world/chunk';
 import type { MacroAtlas, MacroSiteKind } from './macroAtlas';
 import { worldToMacroCell } from './planes';
+import { mapMacroBiomeToTacticalBiome } from './worldBridge';
 
 function setTile(
   chunk: WorldChunk,
@@ -126,6 +127,10 @@ export function projectMacroIntoChunk(chunk: WorldChunk, atlas: MacroAtlas): Wor
   const centerWy = chunk.cy * CHUNK_SIZE + 16;
   const cell = worldToMacroCell(centerWx, centerWy);
   let next = cloneChunk(chunk);
+
+  if (!(chunk.cx === 0 && chunk.cy === 0)) {
+    next.biome = mapMacroBiomeToTacticalBiome(atlas.biome[cell.idx] ?? 0);
+  }
 
   if (atlas.river[cell.idx]! > 0 && !(chunk.cx === 0 && chunk.cy === 0)) {
     for (let x = 0; x < CHUNK_SIZE; x++) {

@@ -1,6 +1,23 @@
 import type { BiomeId } from '../data/v2/biomes';
-import { MacroBiome, type MacroAtlas, type MacroSite } from './macroAtlas';
+import { MacroBiome, generateMacroAtlas, type MacroAtlas, type MacroSite } from './macroAtlas';
 import { worldToMacroCell } from './planes';
+
+const atlasCache = new Map<number, MacroAtlas>();
+
+/**
+ * Pure deterministic cache for upfront-generated Macro World Atlases keyed by worldSeed.
+ */
+export function getOrBuildMacroAtlas(worldSeed: number): MacroAtlas {
+  const existing = atlasCache.get(worldSeed);
+  if (existing) return existing;
+  const created = generateMacroAtlas(worldSeed);
+  if (atlasCache.size > 4) {
+    const firstKey = atlasCache.keys().next().value;
+    if (firstKey !== undefined) atlasCache.delete(firstKey);
+  }
+  atlasCache.set(worldSeed, created);
+  return created;
+}
 
 export interface MacroRegionSummary {
   readonly mx: number;

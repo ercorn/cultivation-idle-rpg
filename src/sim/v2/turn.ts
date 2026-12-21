@@ -18,6 +18,8 @@ import { PLANE_DEFS, isValidPlaneId, type PlaneId } from '../v3/planes';
 import { maybeSpawnWorldArc, resolveArcChoice } from '../v3/arcs';
 import { recordNpcInteraction, type NpcInteractionKind } from '../v3/npcs';
 import { spawnEcologyForChunk } from '../v3/ecology';
+import { projectMacroIntoChunk } from '../v3/landmarks';
+import { getOrBuildMacroAtlas } from '../v3/worldBridge';
 import {
   MAX_ENTITIES,
   StatusBit,
@@ -524,7 +526,12 @@ export function stepTurn(inputState: WorldState, action: PlayerTurnAction): Worl
       const tKey = chunkKey(tPos.cx, tPos.cy, state.currentPlane);
       const isNewChunk = !state.chunks.has(tKey);
       const nextChunks = cloneChunksMap(state.chunks);
-      const tChunk = getOrCreateChunk(nextChunks, state.worldSeed, tPos.cx, tPos.cy, state.currentPlane);
+      let tChunk = getOrCreateChunk(nextChunks, state.worldSeed, tPos.cx, tPos.cy, state.currentPlane);
+      if (isNewChunk && state.currentPlane === 0) {
+        const atlas = getOrBuildMacroAtlas(state.worldSeed);
+        tChunk = projectMacroIntoChunk(tChunk, atlas);
+        nextChunks.set(tKey, tChunk);
+      }
       if (!isTerrainWalkable(tChunk.terrain[tPos.idx]!)) {
         return state;
       }

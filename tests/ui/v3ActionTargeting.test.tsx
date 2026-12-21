@@ -3,7 +3,10 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { createInitialWorldState } from '../../src/sim/v2/state';
 import { ActionBar } from '../../src/ui/components/ActionBar';
+import { InspectorPane } from '../../src/ui/components/InspectorPane';
+import { StatusBar } from '../../src/ui/components/StatusBar';
 import { GridCanvas } from '../../src/ui/canvas/GridCanvas';
+import { getNotableNpcBoardCoord } from '../../src/sim/v3/npcs';
 
 describe('v3 Slice 5 Task 2: canvas tap-to-target v3 abilities', () => {
   it('arms v3 ability from ActionBar and dispatches CAST_V3_ABILITY on canvas click', () => {
@@ -47,5 +50,30 @@ describe('v3 Slice 5 Task 2: canvas tap-to-target v3 abilities', () => {
       }),
     );
     expect(onClear).toHaveBeenCalled();
+  });
+
+  it('renders InspectorPane NPC controls and plane-gated StatusBar region banner', () => {
+    const world = createInitialWorldState(555);
+    const onAction = vi.fn();
+    const npc0Coord = getNotableNpcBoardCoord(world.notableNpcs[0]!, 0);
+
+    const { rerender } = render(
+      <>
+        <StatusBar world={world} />
+        <InspectorPane world={world} selectedTile={npc0Coord} onAction={onAction} />
+      </>,
+    );
+
+    expect(screen.getByText(/m\)/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'trade' }));
+    expect(onAction).toHaveBeenCalledWith({
+      type: 'INTERACT_NPC',
+      npcId: world.notableNpcs[0]!.id,
+      interactionKind: 'trade',
+    });
+
+    // Plane > 0 hides Mortal Super-Continent banner
+    rerender(<StatusBar world={{ ...world, currentPlane: 1 }} />);
+    expect(screen.queryByText(/m\)/)).toBeNull();
   });
 });

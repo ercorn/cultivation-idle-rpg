@@ -7,7 +7,7 @@ import type { WorldState } from '../../sim/v2/state';
 import type { PlayerTurnAction } from '../../sim/v2/turn';
 import { CHUNK_SIZE, chunkKey, worldToChunk } from '../../sim/world/chunk';
 import { PLANE_DEFS } from '../../sim/v3/planes';
-import { getNotableNpcBoardCoord } from '../../sim/v3/npcs';
+import { getNotableNpcAtTile, getNotableNpcBoardCoord } from '../../sim/v3/npcs';
 import type { TileCoord } from '../useWorldEngine';
 
 interface GridCanvasProps {
@@ -631,6 +631,9 @@ export function GridCanvas({
     const dx = coord.wx - player.wx;
     const dy = coord.wy - player.wy;
     if (Math.abs(dx) <= 1 && Math.abs(dy) <= 1 && (dx !== 0 || dy !== 0)) {
+      if (world.currentPlane === 0 && getNotableNpcAtTile(world.notableNpcs, coord.wx, coord.wy)) {
+        return;
+      }
       const targetSlot = getEntitySlotAt(world.entities, coord.wx, coord.wy);
       if (targetSlot > 0 && world.cultivator.knownAbilities.includes('basic_strike')) {
         onAction({ type: 'USE_ABILITY', abilityId: 'basic_strike', targetWx: coord.wx, targetWy: coord.wy });
