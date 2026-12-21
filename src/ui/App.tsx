@@ -1,6 +1,10 @@
-import { useEffect } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { ABILITIES_TABLE } from '../sim/data/v2/abilities';
 import { GridCanvas } from './canvas/GridCanvas';
+
+const GridCanvas3D = lazy(() =>
+  import('./canvas/GridCanvas3D').then((m) => ({ default: m.GridCanvas3D })),
+);
 import { ActionBar } from './components/ActionBar';
 import { Drawers } from './components/Drawers';
 import { InspectorPane } from './components/InspectorPane';
@@ -20,6 +24,7 @@ export function App() {
     armedAbilityId,
     setArmedAbilityId,
   } = useWorldEngine();
+  const [renderMode, setRenderMode] = useState<'2d' | '3d'>('2d');
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -127,14 +132,59 @@ export function App() {
 
       <main className="mx-auto grid w-full max-w-6xl flex-1 grid-cols-1 gap-3 p-3 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="flex flex-col gap-2">
-          <GridCanvas
-            world={world}
-            selectedTile={selectedTile}
-            armedAbilityId={armedAbilityId}
-            onSelectTile={setSelectedTile}
-            onClearArmedAbility={() => setArmedAbilityId(null)}
-            onAction={dispatchAction}
-          />
+          <div className="flex items-center justify-end gap-1 text-[11px]">
+            <span className="mr-1 text-parchment-muted">Board View:</span>
+            <button
+              type="button"
+              onClick={() => setRenderMode('2d')}
+              className={`rounded border px-2 py-0.5 ${
+                renderMode === '2d'
+                  ? 'border-gold bg-gold/15 text-gold'
+                  : 'border-ink-border bg-ink text-parchment-muted hover:text-parchment'
+              }`}
+            >
+              2.5D
+            </button>
+            <button
+              type="button"
+              onClick={() => setRenderMode('3d')}
+              className={`rounded border px-2 py-0.5 ${
+                renderMode === '3d'
+                  ? 'border-cyan-400 bg-cyan-500/15 text-cyan-200'
+                  : 'border-ink-border bg-ink text-parchment-muted hover:text-parchment'
+              }`}
+            >
+              3D
+            </button>
+          </div>
+          {renderMode === '3d' ? (
+            <Suspense
+              fallback={
+                <div className="flex h-64 items-center justify-center rounded border border-ink-border bg-obsidian text-xs text-parchment-muted">
+                  Loading 3D diorama...
+                </div>
+              }
+            >
+              <GridCanvas3D
+                world={world}
+                selectedTile={selectedTile}
+                armedAbilityId={armedAbilityId}
+                onSelectTile={setSelectedTile}
+                onClearArmedAbility={() => setArmedAbilityId(null)}
+                onAction={dispatchAction}
+                onFallback2D={() => setRenderMode('2d')}
+              />
+            </Suspense>
+          ) : (
+            <GridCanvas
+              world={world}
+              selectedTile={selectedTile}
+              armedAbilityId={armedAbilityId}
+              onSelectTile={setSelectedTile}
+              onClearArmedAbility={() => setArmedAbilityId(null)}
+              onAction={dispatchAction}
+            />
+          )}
           <ActionBar
             world={world}
             armedAbilityId={armedAbilityId}
