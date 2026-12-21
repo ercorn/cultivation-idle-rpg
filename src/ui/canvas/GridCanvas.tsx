@@ -8,7 +8,9 @@ import type { PlayerTurnAction } from '../../sim/v2/turn';
 import { CHUNK_SIZE, chunkKey, worldToChunk } from '../../sim/world/chunk';
 import { PLANE_DEFS } from '../../sim/v3/planes';
 import { getNotableNpcAtTile, getNotableNpcBoardCoord } from '../../sim/v3/npcs';
+import type { LiveBeatEvent } from '../../sim/v3/liveTick';
 import type { TileCoord } from '../useWorldEngine';
+import { lungeOffset, snapGuard, strideProgress } from './motionMath';
 
 interface GridCanvasProps {
   world: WorldState;
@@ -17,6 +19,11 @@ interface GridCanvasProps {
   onSelectTile: (coord: TileCoord) => void;
   onClearArmedAbility: () => void;
   onAction: (action: PlayerTurnAction) => void;
+  beatProgress?: number;
+  moveQueue?: Array<{ wx: number; wy: number }>;
+  lastEvents?: LiveBeatEvent[];
+  reducedMotion?: boolean;
+  onQueueMoveTo?: (wx: number, wy: number) => void;
 }
 
 interface FloatingPopup {
@@ -28,9 +35,20 @@ interface FloatingPopup {
   durationMs: number;
 }
 
-interface VisualPos {
-  x: number;
-  y: number;
+interface VisualStride {
+  startX: number;
+  startY: number;
+  targetX: number;
+  targetY: number;
+  startedAt: number;
+}
+
+interface LungeAnim {
+  dirX: number;
+  dirY: number;
+  bornAt: number;
+  durationMs: number;
+  amplitudePx: number;
 }
 
 const VIEW_COLS = 17;
@@ -110,34 +128,87 @@ export function GridCanvas({
   onSelectTile,
   onClearArmedAbility,
   onAction,
+  beatProgress = 0,
+  moveQueue,
+  lastEvents,
+  reducedMotion = false,
+  onQueueMoveTo,
 }: GridCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const worldRef = useRef(world);
   const selectedRef = useRef(selectedTile);
   const armedRef = useRef(armedAbilityId);
+  const beatProgressRef = useRef(beatProgress);
+  const moveQueueRef = useRef<Array<{ wx: number; wy: number }>>(moveQueue ?? []);
+  const reducedMotionRef = useRef(reducedMotion);
   const [hoverTile, setHoverTile] = useState<TileCoord | null>(null);
   const hoverRef = useRef<TileCoord | null>(null);
 
-  const entityVisualsRef = useRef<Map<number, VisualPos>>(new Map());
+  const entityVisualsRef = useRef<Map<number, VisualStride>>(new Map());
+  const entityLungesRef = useRef<Map<number, LungeAnim>>(new Map());
+  const entityFlashUntilRef = useRef<Map<number, number>>(new Map());
   const traumaRef = useRef(0);
   const popupsRef = useRef<FloatingPopup[]>([]);
   const prevChronicleLenRef = useRef(world.chronicle.length);
   const prevTickRef = useRef(world.worldTick);
+  const prevPlayerHpRef = useRef(world.entities.slots[0]?.hp ?? 0);
 
   worldRef.current = world;
   selectedRef.current = selectedTile;
   armedRef.current = armedAbilityId;
+  beatProgressRef.current = beatProgress;
+  moveQueueRef.current = moveQueue ?? [];
+  reducedMotionRef.current = reducedMotion;
   hoverRef.current = hoverTile;
+
+  // Trigger attack lunges, blocked bumps, and 80 ms hit-flashes from live beat events
+  useEffect(() => {
+    if (!lastEvents || lastEvents.length === 0) return;
+    const now = performance.now();
+    const player = worldRef.current.entities.slots[0];
+    if (!player) return;
+    const addLunge = (slotIdx: number, tx: number, ty: number, durationMs: number, ampPx: number) => {
+      const actor = worldRef.current.entities.slots[slotIdx];
+      if (!actor) return;
+      const dx = tx - actor.wx;
+      const dy = ty - actor.wy;
+      const len = Math.hypot(dx, dy) || 1;
+      entityLungesRef.current.set(slotIdx, {
+        dirX: dx / len,
+        dirY: dy / len,
+        bornAt: now,
+        durationMs,
+        amplitudePx: ampPx,
+      });
+    };
+    for (const ev of lastEvents) {
+      if (ev.kind === 'hit' || ev.kind === 'crit') {
+        addLunge(0, ev.targetWx, ev.targetWy, 200, 0.36 * TILE_PX);
+        entityFlashUntilRef.current.set(ev.targetSlot, now + 80);
+        if (!reducedMotionRef.current) {
+          traumaRef.current = Math.min(1, traumaRef.current + (ev.kind === 'crit' ? 0.55 : 0.28));
+        }
+      } else if (ev.kind === 'blocked') {
+        addLunge(0, ev.wx, ev.wy, 120, 0.16 * TILE_PX);
+      }
+    }
+  }, [lastEvents]);
 
   // Detect combat/reaction events for screen-shake & floating popups
   useEffect(() => {
     const prevLen = prevChronicleLenRef.current;
     const curLen = world.chronicle.length;
+    const now = performance.now();
+    const curPlayerHp = world.entities.slots[0]?.hp ?? 0;
+    if (curPlayerHp < prevPlayerHpRef.current) {
+      entityFlashUntilRef.current.set(0, now + 80);
+    }
+    prevPlayerHpRef.current = curPlayerHp;
+
     if (curLen > prevLen || world.worldTick !== prevTickRef.current) {
-      const now = performance.now();
       const newEntries = world.chronicle.slice(Math.max(0, prevLen));
       for (const entry of newEntries) {
-        if (entry.kind === 'combat' || entry.kind === 'warning') {
+        if (!reducedMotionRef.current && (entry.kind === 'combat' || entry.kind === 'warning')) {
           traumaRef.current = Math.min(1, traumaRef.current + (entry.message.includes('!') ? 0.52 : 0.32));
         }
         if (entry.wx !== undefined && entry.wy !== undefined) {
@@ -162,7 +233,7 @@ export function GridCanvas({
       prevChronicleLenRef.current = curLen;
       prevTickRef.current = world.worldTick;
     }
-  }, [world.chronicle, world.worldTick]);
+  }, [world.chronicle, world.worldTick, world.entities]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -186,10 +257,13 @@ export function GridCanvas({
       const originWy = player.wy - halfRows;
 
       // Decay trauma & compute quadratic screen-shake
-      if (traumaRef.current > 0) {
+      const isReducedMotion = reducedMotionRef.current;
+      if (isReducedMotion) {
+        traumaRef.current = 0;
+      } else if (traumaRef.current > 0) {
         traumaRef.current = Math.max(0, traumaRef.current - 1.8 * dt);
       }
-      const shakeMag = traumaRef.current * traumaRef.current * 6;
+      const shakeMag = isReducedMotion ? 0 : traumaRef.current * traumaRef.current * 6;
       const shakeX = shakeMag > 0.05 ? Math.sin(tSec * 52) * shakeMag : 0;
       const shakeY = shakeMag > 0.05 ? Math.cos(tSec * 61) * shakeMag : 0;
 
@@ -426,26 +500,130 @@ export function GridCanvas({
         }
       }
 
-      // 2. Render tweened Duelyst-style unit silhouettes
+      // 1b. Dotted jade moveQueue path preview + brass destination diamond
+      const queue = moveQueueRef.current;
+      if (queue.length > 0) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(79, 168, 137, 0.72)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(
+          (player.wx - originWx) * TILE_PX + TILE_PX / 2,
+          (player.wy - originWy) * TILE_PX + TILE_PX / 2,
+        );
+        for (const step of queue) {
+          ctx.lineTo(
+            (step.wx - originWx) * TILE_PX + TILE_PX / 2,
+            (step.wy - originWy) * TILE_PX + TILE_PX / 2,
+          );
+        }
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        const dest = queue[queue.length - 1]!;
+        const dxPx = (dest.wx - originWx) * TILE_PX + TILE_PX / 2;
+        const dyPx = (dest.wy - originWy) * TILE_PX + TILE_PX / 2;
+        ctx.fillStyle = '#d4a853';
+        ctx.strokeStyle = '#090c10';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(dxPx, dyPx - 6);
+        ctx.lineTo(dxPx + 6, dyPx);
+        ctx.lineTo(dxPx, dyPx + 6);
+        ctx.lineTo(dxPx - 6, dyPx);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 1c. Pulsing crimson ground threat outline during final 500 ms before strike
+      const bp = Math.max(0, Math.min(1, beatProgressRef.current));
+      if (bp >= 0.5) {
+        const pulseAlpha = isReducedMotion ? 0.65 : 0.45 + 0.35 * Math.sin(tSec * 14);
+        ctx.save();
+        ctx.strokeStyle = `rgba(239, 68, 68, ${pulseAlpha.toFixed(3)})`;
+        ctx.fillStyle = `rgba(239, 68, 68, ${(pulseAlpha * 0.22).toFixed(3)})`;
+        ctx.lineWidth = 2;
+        for (let i = 1; i < MAX_ENTITIES; i++) {
+          const ent = curWorld.entities.slots[i];
+          if (!ent || ent.hp <= 0) continue;
+          if (ent.faction !== 'beast' && ent.faction !== 'rogue') continue;
+          if (ent.intent.kind !== 'attack') continue;
+          const distToPlayer = Math.max(Math.abs(ent.wx - player.wx), Math.abs(ent.wy - player.wy));
+          if (distToPlayer > 1) continue;
+          const txCol = ent.intent.targetWx - originWx;
+          const tyRow = ent.intent.targetWy - originWy;
+          if (txCol < 0 || txCol >= VIEW_COLS || tyRow < 0 || tyRow >= VIEW_ROWS) continue;
+          const rx = txCol * TILE_PX + 2;
+          const ry = tyRow * TILE_PX + 2;
+          ctx.fillRect(rx, ry, TILE_PX - 4, TILE_PX - 4);
+          ctx.strokeRect(rx, ry, TILE_PX - 4, TILE_PX - 4);
+        }
+        ctx.restore();
+      }
+
+      // 2. Render eased Duelyst-style unit silhouettes (240 ms cubic ease-out, |Δ| > 2 snap guard)
       const visuals = entityVisualsRef.current;
+      const lunges = entityLungesRef.current;
+      const flashes = entityFlashUntilRef.current;
       for (let i = 0; i < MAX_ENTITIES; i++) {
         const ent = curWorld.entities.slots[i];
         if (!ent || ent.hp <= 0) {
           visuals.delete(i);
+          lunges.delete(i);
+          flashes.delete(i);
           continue;
         }
 
-        const prevVis = visuals.get(i);
-        const curVis: VisualPos = prevVis
-          ? {
-              x: prevVis.x + (ent.wx - prevVis.x) * Math.min(1, dt * 16),
-              y: prevVis.y + (ent.wy - prevVis.y) * Math.min(1, dt * 16),
+        let drawX = ent.wx;
+        let drawY = ent.wy;
+        if (isReducedMotion) {
+          visuals.set(i, {
+            startX: ent.wx,
+            startY: ent.wy,
+            targetX: ent.wx,
+            targetY: ent.wy,
+            startedAt: now,
+          });
+        } else {
+          const prev = visuals.get(i);
+          if (!prev) {
+            visuals.set(i, {
+              startX: ent.wx,
+              startY: ent.wy,
+              targetX: ent.wx,
+              targetY: ent.wy,
+              startedAt: now,
+            });
+          } else {
+            const p = strideProgress(now - prev.startedAt, 240);
+            const curX = prev.startX + (prev.targetX - prev.startX) * p;
+            const curY = prev.startY + (prev.targetY - prev.startY) * p;
+            if (prev.targetX !== ent.wx || prev.targetY !== ent.wy) {
+              const guardedX = snapGuard(curX, ent.wx);
+              const guardedY = snapGuard(curY, ent.wy);
+              const snapped = guardedX !== curX || guardedY !== curY;
+              const next: VisualStride = {
+                startX: snapped ? ent.wx : curX,
+                startY: snapped ? ent.wy : curY,
+                targetX: ent.wx,
+                targetY: ent.wy,
+                startedAt: now,
+              };
+              visuals.set(i, next);
+              drawX = next.startX;
+              drawY = next.startY;
+            } else {
+              drawX = curX;
+              drawY = curY;
             }
-          : { x: ent.wx, y: ent.wy };
-        visuals.set(i, curVis);
+          }
+        }
 
-        const col = curVis.x - originWx;
-        const row = curVis.y - originWy;
+        const col = drawX - originWx;
+        const row = drawY - originWy;
         if (col < -1 || col >= VIEW_COLS + 1 || row < -1 || row >= VIEW_ROWS + 1) continue;
 
         const { cx, cy, lx, ly } = worldToChunk(ent.wx, ent.wy);
@@ -455,16 +633,47 @@ export function GridCanvas({
 
         const elev = chunk?.elevation[ly * CHUNK_SIZE + lx] ?? 0;
         const lift = Math.max(-2, Math.min(3, elev)) * 2.5;
-        const bob = Math.sin(tSec * 3.2 + i * 1.3) * 1.3;
+        const bob = isReducedMotion ? 0 : Math.sin(tSec * 3.2 + i * 1.3) * 1.3;
 
-        const centerX = col * TILE_PX + TILE_PX / 2;
-        const baseY = row * TILE_PX + TILE_PX - 6 - lift;
+        let lungeX = 0;
+        let lungeY = 0;
+        const lunge = lunges.get(i);
+        if (lunge) {
+          if (isReducedMotion || now - lunge.bornAt > lunge.durationMs) {
+            lunges.delete(i);
+          } else {
+            const off = lungeOffset(now - lunge.bornAt, lunge.durationMs, lunge.amplitudePx);
+            lungeX = lunge.dirX * off;
+            lungeY = lunge.dirY * off;
+          }
+        }
+
+        const isFlashing = (flashes.get(i) ?? 0) > now;
+        const centerX = col * TILE_PX + TILE_PX / 2 + lungeX;
+        const baseY = row * TILE_PX + TILE_PX - 6 - lift + lungeY;
 
         drawShadowEllipse(ctx, centerX, baseY + 1, 9, 0.48);
 
         if (i === 0) {
+          // Subtle diegetic beat progress arc around player's tile
+          if (bp > 0) {
+            ctx.save();
+            ctx.strokeStyle = 'rgba(212, 168, 83, 0.42)';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.arc(
+              col * TILE_PX + TILE_PX / 2,
+              row * TILE_PX + TILE_PX / 2 - lift,
+              15,
+              -Math.PI / 2,
+              -Math.PI / 2 + Math.PI * 2 * bp,
+            );
+            ctx.stroke();
+            ctx.restore();
+          }
+
           // Player Cultivator silhouette (jade robe + golden shoulder/head + orbiting Qi mote)
-          ctx.fillStyle = '#2d7a62';
+          ctx.fillStyle = isFlashing ? '#ffffff' : '#2d7a62';
           ctx.beginPath();
           ctx.moveTo(centerX, baseY - 22 + bob);
           ctx.lineTo(centerX + 9, baseY - 2 + bob);
@@ -472,7 +681,7 @@ export function GridCanvas({
           ctx.closePath();
           ctx.fill();
 
-          ctx.fillStyle = '#4fa889';
+          ctx.fillStyle = isFlashing ? '#ffffff' : '#4fa889';
           ctx.beginPath();
           ctx.arc(centerX, baseY - 19 + bob, 4.5, 0, Math.PI * 2);
           ctx.fill();
@@ -492,8 +701,8 @@ export function GridCanvas({
           ctx.fill();
         } else {
           // Enemy silhouette (horned beast or rogue)
-          const bodyColor = ent.faction === 'beast' ? '#b83b3b' : '#b88635';
-          const accentColor = ent.faction === 'beast' ? '#fca5a5' : '#fde68a';
+          const bodyColor = isFlashing ? '#ffffff' : ent.faction === 'beast' ? '#b83b3b' : '#b88635';
+          const accentColor = isFlashing ? '#ffffff' : ent.faction === 'beast' ? '#fca5a5' : '#fde68a';
           ctx.fillStyle = bodyColor;
           ctx.beginPath();
           ctx.moveTo(centerX, baseY - 19 + bob);
@@ -630,20 +839,30 @@ export function GridCanvas({
     const player = world.entities.slots[0]!;
     const dx = coord.wx - player.wx;
     const dy = coord.wy - player.wy;
-    if (Math.abs(dx) <= 1 && Math.abs(dy) <= 1 && (dx !== 0 || dy !== 0)) {
+    if (dx === 0 && dy === 0) return;
+
+    if (Math.abs(dx) <= 1 && Math.abs(dy) <= 1) {
       if (world.currentPlane === 0 && getNotableNpcAtTile(world.notableNpcs, coord.wx, coord.wy)) {
         return;
       }
       const targetSlot = getEntitySlotAt(world.entities, coord.wx, coord.wy);
       if (targetSlot > 0 && world.cultivator.knownAbilities.includes('basic_strike')) {
         onAction({ type: 'USE_ABILITY', abilityId: 'basic_strike', targetWx: coord.wx, targetWy: coord.wy });
-      } else {
-        onAction({
-          type: 'MOVE',
-          dx: dx as -1 | 0 | 1,
-          dy: dy as -1 | 0 | 1,
-        });
+        return;
       }
+    }
+
+    if (onQueueMoveTo) {
+      onQueueMoveTo(coord.wx, coord.wy);
+      return;
+    }
+
+    if (Math.abs(dx) <= 1 && Math.abs(dy) <= 1) {
+      onAction({
+        type: 'MOVE',
+        dx: dx as -1 | 0 | 1,
+        dy: dy as -1 | 0 | 1,
+      });
     }
   };
 

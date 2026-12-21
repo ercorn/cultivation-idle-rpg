@@ -10,6 +10,7 @@ import { getNotableNpcAtTile, getNotableNpcBoardCoord } from '../../sim/v3/npcs'
 import { PLANE_DEFS } from '../../sim/v3/planes';
 import { chunkKey, worldToChunk } from '../../sim/world/chunk';
 import type { TileCoord } from '../useWorldEngine';
+import { snapGuard, strideProgress } from './motionMath';
 
 export interface GridCanvas3DProps {
   world: WorldState;
@@ -19,6 +20,18 @@ export interface GridCanvas3DProps {
   onClearArmedAbility: () => void;
   onAction: (action: PlayerTurnAction) => void;
   onFallback2D?: () => void;
+  beatProgress?: number;
+  reducedMotion?: boolean;
+  moveQueue?: Array<{ wx: number; wy: number }>;
+  onQueueMoveTo?: (wx: number, wy: number) => void;
+}
+
+interface VisualStride3D {
+  startX: number;
+  startY: number;
+  targetX: number;
+  targetY: number;
+  startedAt: number;
 }
 
 const VIEW_COLS = 17;
@@ -59,6 +72,10 @@ export function GridCanvas3D({
   onClearArmedAbility,
   onAction,
   onFallback2D,
+  beatProgress = 0,
+  reducedMotion = false,
+  moveQueue,
+  onQueueMoveTo,
 }: GridCanvas3DProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const cameraRef = useRef<THREE.OrthographicCamera | null>(null);
@@ -68,6 +85,10 @@ export function GridCanvas3D({
   const worldRef = useRef(world);
   const selectedRef = useRef(selectedTile);
   const armedRef = useRef(armedAbilityId);
+  const beatProgressRef = useRef(beatProgress);
+  const reducedMotionRef = useRef(reducedMotion);
+  const moveQueueRef = useRef<Array<{ wx: number; wy: number }>>(moveQueue ?? []);
+  const unitVisualsRef = useRef<Map<number, VisualStride3D>>(new Map());
   const staticDirtyRef = useRef(true);
   const [webglError, setWebglError] = useState(false);
 
@@ -81,6 +102,9 @@ export function GridCanvas3D({
   worldRef.current = world;
   selectedRef.current = selectedTile;
   armedRef.current = armedAbilityId;
+  beatProgressRef.current = beatProgress;
+  reducedMotionRef.current = reducedMotion;
+  moveQueueRef.current = moveQueue ?? [];
 
   useEffect(() => {
     const container = containerRef.current;
@@ -309,21 +333,71 @@ export function GridCanvas3D({
       crystalMesh.instanceMatrix.needsUpdate = true;
 
       let unitCount = 0;
+      const isReducedMotion = reducedMotionRef.current;
+      const visuals = unitVisualsRef.current;
       for (let i = 0; i < MAX_ENTITIES; i++) {
         const ent = w.entities.slots[i];
-        if (!ent || ent.hp <= 0) continue;
-        const col = ent.wx - originWx;
-        const row = ent.wy - originWy;
-        if (col < 0 || col >= VIEW_COLS || row < 0 || row >= VIEW_ROWS) continue;
+        if (!ent || ent.hp <= 0) {
+          visuals.delete(i);
+          continue;
+        }
+        let drawX = ent.wx;
+        let drawY = ent.wy;
+        if (isReducedMotion) {
+          visuals.set(i, {
+            startX: ent.wx,
+            startY: ent.wy,
+            targetX: ent.wx,
+            targetY: ent.wy,
+            startedAt: nowMs,
+          });
+        } else {
+          const prev = visuals.get(i);
+          if (!prev) {
+            visuals.set(i, {
+              startX: ent.wx,
+              startY: ent.wy,
+              targetX: ent.wx,
+              targetY: ent.wy,
+              startedAt: nowMs,
+            });
+          } else {
+            const p = strideProgress(nowMs - prev.startedAt, 240);
+            const curX = prev.startX + (prev.targetX - prev.startX) * p;
+            const curY = prev.startY + (prev.targetY - prev.startY) * p;
+            if (prev.targetX !== ent.wx || prev.targetY !== ent.wy) {
+              const guardedX = snapGuard(curX, ent.wx);
+              const guardedY = snapGuard(curY, ent.wy);
+              const snapped = guardedX !== curX || guardedY !== curY;
+              const next: VisualStride3D = {
+                startX: snapped ? ent.wx : curX,
+                startY: snapped ? ent.wy : curY,
+                targetX: ent.wx,
+                targetY: ent.wy,
+                startedAt: nowMs,
+              };
+              visuals.set(i, next);
+              drawX = next.startX;
+              drawY = next.startY;
+            } else {
+              drawX = curX;
+              drawY = curY;
+            }
+          }
+        }
+        const col = drawX - originWx;
+        const row = drawY - originWy;
+        if (col < -1 || col >= VIEW_COLS + 1 || row < -1 || row >= VIEW_ROWS + 1) continue;
         const pos = worldToChunk(ent.wx, ent.wy);
         const ch = w.chunks.get(chunkKey(pos.cx, pos.cy, w.currentPlane));
         const vis = ch?.visibility[pos.idx] ?? 0;
         if (i !== 0 && vis < 2) continue;
         const elev = ch?.elevation[pos.idx] ?? 0;
         const topY = Math.max(0.28, 0.55 + elev * 0.22) - 0.5;
+        const bob = isReducedMotion ? 0 : Math.sin(tSec * 3.0 + i) * 0.04;
         dummy.position.set(
           col - Math.floor(VIEW_COLS / 2),
-          topY + 0.42 + Math.sin(tSec * 3.0 + i) * 0.04,
+          topY + 0.42 + bob,
           row - Math.floor(VIEW_ROWS / 2),
         );
         dummy.scale.set(1, 1, 1);
@@ -443,16 +517,26 @@ export function GridCanvas3D({
 
     const dx = wx - player.wx;
     const dy = wy - player.wy;
-    if (Math.abs(dx) <= 1 && Math.abs(dy) <= 1 && (dx !== 0 || dy !== 0)) {
+    if (dx === 0 && dy === 0) return;
+
+    if (Math.abs(dx) <= 1 && Math.abs(dy) <= 1) {
       if (world.currentPlane === 0 && getNotableNpcAtTile(world.notableNpcs, wx, wy)) {
         return;
       }
       const targetSlot = getEntitySlotAt(world.entities, wx, wy);
       if (targetSlot > 0 && world.cultivator.knownAbilities.includes('basic_strike')) {
         onAction({ type: 'USE_ABILITY', abilityId: 'basic_strike', targetWx: wx, targetWy: wy });
-      } else {
-        onAction({ type: 'MOVE', dx: dx as -1 | 0 | 1, dy: dy as -1 | 0 | 1 });
+        return;
       }
+    }
+
+    if (onQueueMoveTo) {
+      onQueueMoveTo(wx, wy);
+      return;
+    }
+
+    if (Math.abs(dx) <= 1 && Math.abs(dy) <= 1) {
+      onAction({ type: 'MOVE', dx: dx as -1 | 0 | 1, dy: dy as -1 | 0 | 1 });
     }
   };
 
