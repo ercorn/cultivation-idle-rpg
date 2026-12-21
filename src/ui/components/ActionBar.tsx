@@ -1,4 +1,5 @@
 import { ABILITIES_TABLE } from '../../sim/data/v2/abilities';
+import { ABILITIES_V3 } from '../../sim/data/v3/abilities';
 import { REALMS_V2 } from '../../sim/data/v2/realms';
 import type { WorldState } from '../../sim/v2/state';
 import type { PlayerTurnAction } from '../../sim/v2/turn';
@@ -39,7 +40,11 @@ export function ActionBar({
         </div>
         {armedAbilityId && (
           <span className="text-gold">
-            Targeting {ABILITIES_TABLE[armedAbilityId]?.name ?? armedAbilityId} — tap tile
+            Targeting{' '}
+            {armedAbilityId.startsWith('v3:')
+              ? ABILITIES_V3[armedAbilityId.slice(3)]?.name ?? armedAbilityId.slice(3)
+              : ABILITIES_TABLE[armedAbilityId]?.name ?? armedAbilityId}{' '}
+            — tap tile
           </span>
         )}
       </div>
@@ -146,6 +151,39 @@ export function ActionBar({
             {label}
           </button>
         ))}
+      </div>
+      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+        {Object.values(ABILITIES_V3).slice(0, 4).map((ab) => {
+          const armedKey = `v3:${ab.id}`;
+          const isArmed = armedAbilityId === armedKey;
+          return (
+            <button
+              key={ab.id}
+              type="button"
+              onClick={() => {
+                if (ab.targeting.shape === 'self') {
+                  onArmAbility(null);
+                  onAction({
+                    type: 'CAST_V3_ABILITY',
+                    abilityId: ab.id,
+                    targetWx: player.wx,
+                    targetWy: player.wy,
+                  });
+                } else {
+                  onArmAbility(isArmed ? null : armedKey);
+                }
+              }}
+              className={`rounded border px-2 py-1 text-[11px] transition ${
+                isArmed
+                  ? 'border-cyan-400 bg-cyan-500/20 text-cyan-200'
+                  : 'border-ink-border bg-obsidian text-parchment-muted hover:border-cyan-400/60 hover:text-parchment'
+              }`}
+            >
+              <span className="mr-1 font-mono text-[10px] text-cyan-300">[v3]</span>
+              {ab.name}
+            </button>
+          );
+        })}
       </div>
     </section>
   );

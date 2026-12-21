@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { ABILITIES_TABLE } from '../../sim/data/v2/abilities';
+import { ABILITIES_V3 } from '../../sim/data/v3/abilities';
 import { SurfaceId, TerrainId } from '../../sim/data/v2/surfaces';
 import { MAX_ENTITIES, getEntitySlotAt } from '../../sim/entities/entityTable';
 import type { WorldState } from '../../sim/v2/state';
@@ -207,7 +208,10 @@ export function GridCanvas({
       ctx.fillRect(0, 0, widthPx, heightPx);
       ctx.translate(shakeX, shakeY);
 
-      const armedDef = armedRef.current ? ABILITIES_TABLE[armedRef.current] : undefined;
+      const armedId = armedRef.current;
+      const armedV3 = armedId?.startsWith('v3:') ? ABILITIES_V3[armedId.slice(3)] : undefined;
+      const armedDef = armedId && !armedId.startsWith('v3:') ? ABILITIES_TABLE[armedId] : undefined;
+      const armedRange = armedV3 ? armedV3.targeting.range : armedDef?.range;
       const pPos = worldToChunk(player.wx, player.wy);
       const pElev = curWorld.chunks.get(chunkKey(pPos.cx, pPos.cy, curWorld.currentPlane))?.elevation[pPos.idx] ?? 0;
 
@@ -399,13 +403,13 @@ export function GridCanvas({
           }
 
           // Armed ability range & hover/selected brackets
-          if (armedDef) {
+          if (armedRange !== undefined) {
             const dist = Math.max(Math.abs(wx - player.wx), Math.abs(wy - player.wy));
-            const effectiveRange = armedDef.range + (pElev > elev ? 1 : 0);
+            const effectiveRange = armedRange + (!armedV3 && pElev > elev ? 1 : 0);
             if (dist <= effectiveRange) {
-              ctx.fillStyle = 'rgba(212, 168, 83, 0.12)';
+              ctx.fillStyle = armedV3 ? 'rgba(34, 211, 238, 0.14)' : 'rgba(212, 168, 83, 0.12)';
               ctx.fillRect(tx, ty, tw, th);
-              ctx.strokeStyle = 'rgba(212, 168, 83, 0.68)';
+              ctx.strokeStyle = armedV3 ? 'rgba(34, 211, 238, 0.72)' : 'rgba(212, 168, 83, 0.68)';
               ctx.lineWidth = 1;
               ctx.strokeRect(tx + 1, ty + 1, tw - 2, th - 2);
             }
@@ -570,7 +574,16 @@ export function GridCanvas({
     onSelectTile(coord);
 
     if (armedAbilityId) {
-      onAction({ type: 'USE_ABILITY', abilityId: armedAbilityId, targetWx: coord.wx, targetWy: coord.wy });
+      if (armedAbilityId.startsWith('v3:')) {
+        onAction({
+          type: 'CAST_V3_ABILITY',
+          abilityId: armedAbilityId.slice(3),
+          targetWx: coord.wx,
+          targetWy: coord.wy,
+        });
+      } else {
+        onAction({ type: 'USE_ABILITY', abilityId: armedAbilityId, targetWx: coord.wx, targetWy: coord.wy });
+      }
       onClearArmedAbility();
       return;
     }
