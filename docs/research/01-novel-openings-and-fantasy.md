@@ -1,7 +1,7 @@
 # Research Track 1 — Opening Anatomy & Fantasy Architecture Across the 11-Novel Corpus
 
 **Date:** 2026-12-20  
-**Source:** Read-only structural analysis of Chapters 1–5 (plus corpus-wide historical time-scale sampling) across all 11 local novels in `.lore-local/corpus.sqlite`.  
+**Source:** Read-only structural analysis of Chapters 1–100 (~2.29 million words across 1,100 chapters, plus corpus-wide historical time-scale sampling) across all 11 local novels in `.lore-local/corpus.sqlite`.  
 **Compliance Note:** Purely structural, motif-level analysis. Contains **zero verbatim copyrighted prose** and **zero copyrighted character, sect, or continent names**.
 
 ---
@@ -39,6 +39,41 @@ In **7 of 11 works**, personal access to supernatural power is **scarce, delayed
 
 ---
 
+## 2b. Chapters 1–100 Early-Cultivator Arc Analysis (2.29M Words)
+
+Expanding analysis beyond Chapters 1–5 to the full first 100 chapters across all 11 novels (`120k + 235k + 347k + 680k + 909k = 2,292,187` words) shows how slowly and deliberately the genre earns early-cultivator status (e.g., Stage 2–3 of initial condensation / Rank 1–2).
+
+### Aggregate Motif Density (per 10,000 Words, All 11 Novels)
+
+| Motif | Ch 1–5 | Ch 6–15 | Ch 16–30 | Ch 31–60 | Ch 61–100 | Structural Signal |
+|---|---:|---:|---:|---:|---:|---|
+| `mortal_survival_labor` | **16.0** | 14.6 | 14.3 | 8.6 | 7.6 | Stays high through Ch 30, then halves as mundane labor gives way to cultivation. |
+| `institution_hierarchy` | 38.9 | 52.5 | 49.5 | 57.2 | **60.1** | Elders, stewards, outer disciples, mentors, and sect rules dominate early arcs. |
+| `cultivation_practice` | 34.9 | 34.3 | 27.4 | 34.3 | 32.4 | Steady, patient discipline rather than a single instant power spike. |
+| `alchemy_resources` | 21.3 | **35.9** | 32.4 | **37.1** | 30.8 | Jumps sharply after Ch 5: scraping herbs, pills, and spirit stones drives Ch 6–60. |
+| `seclusion_timeskip` | 5.7 | 4.0 | 4.3 | 3.5 | 3.3 | Steady drumbeat of closed-door retreats and "months passed" compressions. |
+| `breakthrough_milestone` | 31.7 | 35.8 | 34.5 | 37.0 | **48.4** | Bottlenecks accumulate patiently before surging in Ch 61–100. |
+| `trials_conflict` | 13.1 | 25.9 | 21.1 | 33.7 | **41.2** | Triples from Ch 1–5 to Ch 61–100 as early disciples earn missions, duels, and ambushes. |
+
+### In-World Elapsed Time Across Chapters 1–100
+
+Top elapsed-time phrases across all 11 novels in Ch 1–100:
+
+| Elapsed-Time Phrase | Count | Pacing Implication |
+|---|---:|---|
+| `a year` / `one year` | **171** | Single early training arcs routinely span a full year. |
+| `three years` | **136** | Common outer-sect deadline, debt, or early trial horizon. |
+| `a few days` / `several days` | **175** | Short closed-door retreats, recovery, and travel legs. |
+| `a month` / `half a month` | **211** | Standard pill-refining, herb-gathering, or early bottleneck cycle. |
+| `half a year` / `two–three months` | **269** | Consolidating a single early stage or surviving a harsh winter. |
+| `two years` / `five years` | **161** | Reaching an established early-cultivator footing (Stage 2–3). |
+
+*Per-novel anonymized breakdown (`A–K` top time markers):* every single one of the 11 novels leans heavily on multi-week, multi-month, and multi-year spans (`1 month`, `3 months`, `half a year`, `1 year`, `2–3 years`) inside its first 100 chapters.
+
+**Key Design Correction:** Our game **must not rush** from mortal to proper cultivator in a few minutes of active play. Progression should be **slower, grittier, and event-gated**, paired with **Active Closed-Door Seclusion Fast-Forward** (choosing days / weeks / months / years to compress simulation time while the living world advances around you).
+
+---
+
 ## 3. Historical Time-Scale Evidence (Corpus-Wide Sampling)
 
 Sampling up to 800 matching paragraphs per novel (`text LIKE '%years%'`) yields the genre's authentic sense of antiquity:
@@ -54,15 +89,20 @@ Sampling up to 800 matching paragraphs per novel (`text LIKE '%years%'`) yields 
 
 ---
 
-## 4. Universal Opening Beat Sheet ("Mortal → Extraordinary")
+## 4. Authentic Slow-Burn Arc ("Mortal → Early Cultivator", 5 Stages)
 
-Synthesized across all 11 opening structures for our unstoppable live-heartbeat RPG:
+Synthesized across Chapters 1–100 of all 11 novels — **deliberately unhurried** and driven by milestones rather than real-time clocks:
 
-1. **Beat 0–30 (Lived-In Mortal Baseline):** You wake in a small, active frontier settlement with villagers walking paths, a hunter/guard patrolling, wildlife foraging near the treeline, hunger/fatigue slowly ticking, and a warm hearth or shrine. Only basic mortal controls and the Novel Chronicle are visible.
-2. **Beat 30–120 (Social Friction & Local Rumors):** Overhearing or talking to villagers reveals 2–3 grounded local problems (missing herb-gatherer, wolves on the ridge, a strange sickness, taxes/debt) plus *one* eerie rumor about something unnatural nearby.
-3. **Beat 120–300 (First Glimpse of the Extraordinary):** A visiting figure, distant meteor/spirit pulse, strange carved stone, or wounded beast drops a **tangible anomaly** into the live world. Players choose whether to approach, observe, flee, trade, or prepare.
-4. **Minutes 5–20 (First Discovery Unlock):** Interacting with one of the organic Gateways below triggers a vivid storylet/scene, unlocks the **first hidden system** (e.g., *Qi Sensing*, *Occult Insight*, *Totem Blood*, *Arcane Formula*, or *Body Tempering*), and dynamically reveals the matching UI gauge/tab.
-5. **Hour 1+ (First Breakthrough & Leaving the Valley):** Once the player has survived a real threat, gathered resources, and built their first foundation, they earn entry into a larger regional network (sect/academy/city/tribe/secret society) and reveal the **Regional Map** and deeper history.
+1. **Stage 1 — Mortal Grounding & Vulnerability**  
+   You live in a small, active frontier settlement with villagers walking paths, a hunter/guard patrolling, wildlife foraging near the treeline, hunger/fatigue ticking, and local chores/scarcity. Zero supernatural UI exists. You experience weather, social friction, debt or poverty, and grounded local problems (missing herb-gatherer, wolves on the ridge, taxes).
+2. **Stage 2 — First Anomaly & Gateway**  
+   Overhearing or talking to locals surfaces eerie rumors. A visiting figure, distant spirit pulse, relic shard, or wounded beast introduces a **tangible anomaly**. Earning a doorway through one of the 5 organic Gateways (or stumbling on a catalyst) begins your contact with the extraordinary.
+3. **Stage 3 — Apprentice / Outer-Tier Grind** *(mirrors the Ch 6–30 surge in `institution_hierarchy` & `alchemy_resources`)*  
+   Access does not mean instant power. You perform chores/errands, scrape together herbs, notes, or coin, navigate senior/junior peer friction and rival jealousy, and struggle through awkward early attempts to even *sense* energy cleanly.
+4. **Stage 4 — First Bottleneck & Closed-Door Seclusion** *(mirrors the Ch 31–60 `breakthrough_milestone` & `seclusion_timeskip` pattern)*  
+   Crossing Stage 1 requires preparation (herbs, pills, manual comprehension, stable body) and time. In a safe shelter, hut, outer-sect room, or cave abode, you enter **Closed-Door Seclusion Fast-Forward** (days / weeks / months / years) while the world ages, rivals advance, and events unfold outside.
+5. **Stage 5 — Establishing as a Proper Cultivator (Stage 2–3)** *(mirrors the Ch 61–100 surge in `trials_conflict` & `breakthrough_milestone`)*  
+   Only after consolidating Stage 2–3, surviving a real mission, duel, or ambush, and proving your footing do you gain reliable regional mobility, a proper map of surrounding lands, and entry into deeper world arcs.
 
 ---
 

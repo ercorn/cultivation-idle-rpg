@@ -21,16 +21,17 @@ In *xianxia*, *xuanhuan*, and eastern fantasy cultivation fiction, time is the p
 | **Historical Figures (`historySim.ts`)** | 6 figures anchored to the 7 living faction sites, born `simYears - [20..80]`. | Zero ancient elders, zero mythic founders, zero dead saints whose grudges and relics echo into the present. |
 | **Chronicle & Scars (`historySim.ts`)** | Flat `SiteScar = 'intact' \| 'besieged' \| 'ruined'`, capped at 24 entries. | Cannot express *layered* ruins (e.g., an Immemorial sword-scar crater beneath an Ancient academy beneath a Modern besieged sect) or unreliable retellings. |
 
-### Architectural Recommendation
+### Architectural Recommendation: Quality-First Worldgen & Pre-Generation
 
-Adopt a **Hybrid Two-Phase Worldgen Pipeline** that remains **100% seed-derived (never serialized)**, **deterministic across JS runtimes**, and completes in **`< 100 ms` total on a single browser CPU thread**:
+There is **no hard `100 ms` ceiling** on worldgen quality—we only stop spending compute once quality returns diminish. Adopt a **Quality-First Hybrid Two-Phase Worldgen Pipeline** supporting both **instant-load curated pre-generated worlds** and **async custom seeds**:
 
-1. **Upgraded Macro Physical Simulation (`macroAtlas.ts`, ~18–28 ms):** Keep the `256×256` typed-array grid (`65,536` cells), upgrade rivers with **Priority-Flood depression filling** (Barnes et al. 2014) + **D8 flow accumulation / lake extraction**, and add **latitude-banded prevailing winds** with orographic rain shadows inspired by Amit Patel's `mapgen2`/`mapgen4`.
-2. **Hybrid Mythic Epoch Generator + Fast Forward Sim (`historySim.ts`, ~10–18 ms):** Replace the flat 240-year loop with a **4-Epoch Timeline spanning 60,000–100,000 years**:
+1. **Pre-Generated Curated World Bundles *(Recommended Primary Mode)*:** Run an offline build-time generator (seconds per seed is completely fine) to bake **1–3 ultra-high-fidelity curated worlds** with real **hydraulic & thermal erosion** (50k–200k droplet erosion passes carving authentic river valleys, alluvial deltas, ridges, and cliffs) and deeper multi-millennial **agent-based Dwarf Fortress-style history** (full lineage trees, hundreds of chronicle events, artifact custody wars, layered ruins). Ship the compact binary/JSON world bundle so the browser loads instantaneously (`< 50 ms`).
+2. **Optional Custom Seed Generation (Web Worker):** Players who want a brand-new random world generate one asynchronously in a Web Worker (1–5+ seconds, zero UI freeze) paired with a live Dwarf Fortress-style *"Simulating the Immemorial Era..."* chronicle progress view.
+3. **4-Epoch Timeline (60,000–100,000 Years):**
    - **Epochs 0–2 (Immemorial, Ancient, Shattering)** use **top-down *ex post facto* mythic generation** (*Caves of Qud* style): generate high-impact civilizational beats, cataclysms, sealed vaults, mythic relics, and *biased* historical retellings directly, then stamp their physical `EpochScar` and `AncientRuin` footprints onto the atlas.
    - **Epoch 3 (Modern, ~1,000–2,000 years)** runs a **fast deterministic forward simulation** (*Dwarf Fortress* style) at variable coarse timesteps (50-year → 10-year ticks) so living factions, trade routes, lineages, active grudges, and hibernating ancient elders emerge organically on top of the buried strata.
 
-> **High-Leverage Insight:** Run **Epoch 0–2 scar placement between Tectonics and Hydrology**. A Primordial `starfall_crater` then naturally fills with a spirit lake via Priority-Flood, and a `sword_canyon` naturally captures a river gorge—making the terrain feel genuinely shaped by ancient cultivation battles at zero extra CPU cost.
+> **High-Leverage Insight:** Run **Epoch 0–2 scar placement between Tectonics and Erosion/Hydrology**. A Primordial `starfall_crater` then naturally fills with a spirit lake via Priority-Flood, and a `sword_canyon` naturally captures an eroded river gorge—making the terrain feel genuinely shaped by ancient cultivation battles.
 
 ---
 
@@ -236,19 +237,19 @@ export interface ChronicleEntry {
 
 ---
 
-## 4. Performance Budget (`< 100 ms` Single-Thread)
+## 4. Quality Tiers & Compute Budget (No Artificial 100 ms Cap)
 
-| Phase | Algorithm / Data Structure | Est. Time (V8) | Memory |
-| :--- | :--- | ---: | ---: |
-| 1. Tectonic Plates & Elevation | 18 Voronoi plates + convergent ridges + 3-octave noise | `~10–14 ms` | `64 KB` |
-| 2. Priority-Flood Depression Filling | 201-bucket $O(n)$ queue over `Int8Array [-100..100]` | `~2–4 ms` | `128 KB` |
-| 3. Wind Moisture & Rain Shadows | 3-band latitude wind sweeps + adiabatic uplift/shadow | `~2–3 ms` | `64 KB` |
-| 4. D8 Flow Direction & Discharge | Counting sort descending + rainfall propagation | `~2–4 ms` | `192 KB` |
-| 5. Biomes & Metaphysical Fields | Single-pass lookup + 4 noise fields | `~5–8 ms` | `320 KB` |
-| 6. Epoch 0–2 Mythic Gen + Scars | ~40–60 beats + 6–10 scar stamps | `~1–2 ms` | `< 64 KB` |
-| 7. Epoch 3 Modern Forward Sim | 1,200 yrs across ~60 coarse ticks, 8–12 factions | `~1–2 ms` | `< 64 KB` |
-| 8. Site/Ruin Placement & Retellings | Suitability scoring + rumor templates | `~2–4 ms` | `< 64 KB` |
-| **Total Upfront Worldgen** | **Full 60k–100k-year world + hydrology** | **`~25–41 ms`** | **`~0.9–1.1 MB`** |
+Instead of throttling world fidelity to fit `< 100 ms` on the main thread, pick the tier that maximizes visual and historical richness:
+
+| Tier | Mode | Erosion & Hydrology | History Depth | Execution | Browser Load |
+|---|---|---|---|---|---|
+| **Fast Preview / Unit Tests** | Seed-derived on the fly | Tectonics + Priority-Flood + 3-band wind + D8 flow | 4 Epochs, ~60 mythic beats, 1,200y forward sim | Main thread (`~25–41 ms`, `~1 MB`) | Instant |
+| **Custom Seed (Player Choice)** | Async Web Worker | + Hydraulic droplet erosion (50k–100k droplets) + thermal talus smoothing | 4 Epochs, hundreds of events, lineages & relic wars | Web Worker (`~1–5 s` with live *"Simulating the Immemorial Era..."* progress view) | Zero UI freeze |
+| **Curated Pre-Generated Worlds *(Recommended Primary)*** | Build-time baked bundle (`1–3` hand-vetted seeds) | + High-fidelity hydraulic/thermal erosion (100k–200k droplets) carving deltas, canyons, terraces & ridges | Full multi-millennial agent-based legends (lineage trees, hundreds of chronicle entries, relic custody wars, layered ruins) | Offline build script (`tools/world-bake/`, seconds per seed) | **`< 50 ms` instant fetch/parse** |
+
+### Why Curated Pre-Generated Bundles Are Often Superior
+- **Zero diminishing-return compromise:** Spend seconds offline refining geology, river basins, and faction history, then inspect/curate the resulting maps so every starting valley and continent looks genuinely handcrafted and novel-worthy.
+- **Deterministic & moddable:** Custom seeds remain fully supported in a Web Worker using the exact same generator codebase, while new players immediately drop into an extraordinarily rich, tested super-continent.
 
 ---
 

@@ -69,33 +69,33 @@ export const DISCOVERY_FLAGS = {
   // Beat 1: Pure Mortal
   MORTAL_AWARENESS: 'mortal_awareness',
 
-  // Beat 2: First Anomaly / Rumor (2–5 min)
+  // Beat 2: First Anomaly / Rumor (event-gated — never rushed by a timer)
   FIRST_HARDSHIP_SKILL: 'first_hardship_skill',
   ITEM_HELD: 'item_held',
   FIRST_ANOMALY_SEEN: 'first_anomaly_seen',
   FIRST_RUMOR_HEARD: 'first_rumor_heard',
   CAMP_LEARNED: 'camp_learned',
 
-  // Beat 3: Qi & Sensing (10–20 min)
+  // Beat 3: Qi & Sensing (earned after groundwork / Gateway access)
   QI_SENSED: 'qi_sensed',
   APPRAISAL_SENSE: 'appraisal_sense',
   LIFESPAN_AWARE: 'lifespan_aware',
   EFFICIENCY_AWARE: 'efficiency_aware',
 
-  // Beat 4: First Path & Techniques (20–45 min)
+  // Beat 4: First Path & Techniques (earned via chores, study & first Seclusion)
   FIRST_MANUAL_FOUND: 'first_manual_found',
   PATH_AWAKENED: 'path_awakened',
   FOUNDATION_AWARE: 'foundation_aware',
   DEVIATION_RISK_KNOWN: 'deviation_risk_known',
   COMBAT_ENGAGED: 'combat_engaged',
 
-  // Beat 5: Alchemy / Crafting / Formations (1–3 hrs)
+  // Beat 5: Alchemy / Crafting / Formations (mid-early cultivator)
   CRAFTING_DISCOVERED: 'crafting_discovered',
   FORMATION_DISCOVERED: 'formation_discovered',
   DIGESTION_AWARE: 'digestion_aware',
   BLOODLINE_AWAKENED: 'bloodline_awakened',
 
-  // Beat 6: Regional & World Map (2–5 hrs)
+  // Beat 6: Regional & World Map (established Stage 2–3 cultivator)
   LOCAL_LANDMARK_FOUND: 'local_landmark_found',
   MAP_ACQUIRED: 'map_acquired',
   NPC_NETWORK_KNOWN: 'npc_network_known',
@@ -137,9 +137,11 @@ export type DiscoveryFlagId = (typeof DISCOVERY_FLAGS)[keyof typeof DISCOVERY_FL
 
 ---
 
-## 6. Secluded Meditation & Offline Living World Rules
+## 6. Secluded Meditation, Fast-Forward & Offline Living World Rules
 
-- **Active vs. Offline Ratio:** Active play yields ~2×–3× more value per real-time unit. **Offline seclusion never rolls rare manual drops or unlocks `DISCOVERY_FLAGS`**—those strictly require active exploration/encounters.
+- **Novel-Authentic Slow Progression (No Artificial Rush):** Reaching Stage 2–3 of an initial cultivation realm should take **months to several in-world years**, matching the Chapters 1–100 timescale across all 11 reference novels. Milestones are strictly **event- and preparation-gated**, never hurried by arbitrary minute timers.
+- **Active Closed-Door Seclusion Fast-Forward:** When safe (hut, camp, outer-sect quarters, or cave abode), the player can actively choose a **Seclusion duration** (`7 days`, `1 month`, `3 months`, `half a year`, `1 year`, or custom horizon) to **fast-forward simulation time on demand**. Fast-forwarding runs compressed world ticks: your cultivator absorbs Qi, digests pills, or works through a bottleneck while aging honestly, consuming rations/stability, and letting NPCs, rivals, sects, weather, and world arcs advance outside. Seclusion auto-pauses cleanly on danger, resource depletion, instability spikes, or bottleneck completion.
+- **Active vs. Offline Efficiency Ratio:** Active play yields ~2×–3× more value per real-time unit. **Offline seclusion never rolls rare manual drops or unlocks `DISCOVERY_FLAGS`**—those strictly require active exploration/encounters.
 - **Seclusion Cap & Aging:** Cap offline resolution (e.g., 8–12 real-world hours scaled to sanctuary tier) and advance `ageYears` honestly so breakthroughs carry real mortality tension. Excess time converts into modest banked Mental Clarity rather than unbalancing skips.
-- **Seclusion Summary Scroll:** Returning from seclusion displays a concise 3–6 line narrative scroll (Internal Shift + 1–2 World Drift beats + 1 clear hook back into active play)—never a dry spreadsheet dump.
+- **Seclusion Summary Scroll:** Returning from either active fast-forward or offline seclusion displays a concise 3–6 line narrative scroll (Internal Shift + 1–2 World Drift beats + 1 clear hook back into active play)—never a dry spreadsheet dump.
 - **Bottleneck Stagnation:** Consecutive zero-exploration seclusions yield diminishing comprehension gains, resetting once the player explores, fights, or interacts with NPCs.
