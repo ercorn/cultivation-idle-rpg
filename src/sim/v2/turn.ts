@@ -17,6 +17,7 @@ import { reincarnateIntoNextLifetime } from '../v3/legacy';
 import { PLANE_DEFS, isValidPlaneId, type PlaneId } from '../v3/planes';
 import { resolveArcChoice } from '../v3/arcs';
 import { recordNpcInteraction, type NpcInteractionKind } from '../v3/npcs';
+import { spawnEcologyForChunk } from '../v3/ecology';
 import {
   MAX_ENTITIES,
   StatusBit,
@@ -514,6 +515,8 @@ export function stepTurn(inputState: WorldState, action: PlayerTurnAction): Worl
         return appendChronicle(state, { kind: 'warning', message: 'Out of Movement this turn; End Turn.' });
       }
       const tPos = worldToChunk(tx, ty);
+      const tKey = chunkKey(tPos.cx, tPos.cy, state.currentPlane);
+      const isNewChunk = !state.chunks.has(tKey);
       const nextChunks = cloneChunksMap(state.chunks);
       const tChunk = getOrCreateChunk(nextChunks, state.worldSeed, tPos.cx, tPos.cy, state.currentPlane);
       if (!isTerrainWalkable(tChunk.terrain[tPos.idx]!)) {
@@ -529,6 +532,19 @@ export function stepTurn(inputState: WorldState, action: PlayerTurnAction): Worl
         wy: ty,
         stamina: Math.max(0, player.stamina - stamCost),
       };
+      let nextEntities = { ...state.entities, slots };
+      if (isNewChunk) {
+        const regionTier = Math.max(0.5, getNormalizedPowerTier(state.cultivator.pathStages));
+        nextEntities = spawnEcologyForChunk(
+          nextEntities,
+          tChunk,
+          state.worldSeed,
+          tPos.cx,
+          tPos.cy,
+          regionTier,
+          2,
+        );
+      }
       let skills = grantSkillXp(state.protoSkills, 'walking', 3).skills;
       if (player.stamina <= 15) {
         skills = grantSkillXp(skills, 'famine', 2).skills;
@@ -545,8 +561,8 @@ export function stepTurn(inputState: WorldState, action: PlayerTurnAction): Worl
           movePoints: state.turnEconomy.movePoints - 1,
         },
         protoSkills: skills,
-        entities: { ...state.entities, slots },
-        dirtyChunkKeys: markChunkDirty(state.dirtyChunkKeys, chunkKey(tPos.cx, tPos.cy, state.currentPlane)),
+        entities: nextEntities,
+        dirtyChunkKeys: markChunkDirty(state.dirtyChunkKeys, tKey),
       };
       computeVisibility(next.chunks, next.worldSeed, tx, ty, 7, state.currentPlane);
       break;
