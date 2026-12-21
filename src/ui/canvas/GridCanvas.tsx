@@ -20,6 +20,7 @@ interface GridCanvasProps {
   onClearArmedAbility: () => void;
   onAction: (action: PlayerTurnAction) => void;
   beatProgress?: number;
+  beatProgressRef?: { readonly current: number };
   moveQueue?: Array<{ wx: number; wy: number }>;
   lastEvents?: LiveBeatEvent[];
   reducedMotion?: boolean;
@@ -129,6 +130,7 @@ export function GridCanvas({
   onClearArmedAbility,
   onAction,
   beatProgress = 0,
+  beatProgressRef: externalBeatProgressRef,
   moveQueue,
   lastEvents,
   reducedMotion = false,
@@ -156,7 +158,7 @@ export function GridCanvas({
   worldRef.current = world;
   selectedRef.current = selectedTile;
   armedRef.current = armedAbilityId;
-  beatProgressRef.current = beatProgress;
+  beatProgressRef.current = externalBeatProgressRef ? externalBeatProgressRef.current : beatProgress;
   moveQueueRef.current = moveQueue ?? [];
   reducedMotionRef.current = reducedMotion;
   hoverRef.current = hoverTile;
@@ -183,7 +185,9 @@ export function GridCanvas({
     };
     for (const ev of lastEvents) {
       if (ev.kind === 'hit' || ev.kind === 'crit') {
-        addLunge(0, ev.targetWx, ev.targetWy, 200, 0.36 * TILE_PX);
+        if (ev.targetSlot !== 0) {
+          addLunge(0, ev.targetWx, ev.targetWy, 200, 0.36 * TILE_PX);
+        }
         entityFlashUntilRef.current.set(ev.targetSlot, now + 80);
         if (!reducedMotionRef.current) {
           traumaRef.current = Math.min(1, traumaRef.current + (ev.kind === 'crit' ? 0.55 : 0.28));
@@ -539,7 +543,10 @@ export function GridCanvas({
       }
 
       // 1c. Pulsing crimson ground threat outline during final 500 ms before strike
-      const bp = Math.max(0, Math.min(1, beatProgressRef.current));
+      const bp = Math.max(
+        0,
+        Math.min(1, externalBeatProgressRef ? externalBeatProgressRef.current : beatProgressRef.current),
+      );
       if (bp >= 0.5) {
         const pulseAlpha = isReducedMotion ? 0.65 : 0.45 + 0.35 * Math.sin(tSec * 14);
         ctx.save();

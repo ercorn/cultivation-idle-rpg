@@ -57,10 +57,10 @@ export function App() {
     setSelectedTile,
     armedAbilityId,
     setArmedAbilityId,
-    inputBufferRef,
     queueMoveTo,
     cancelQueue,
-    beatProgress,
+    beatProgressRef,
+    moveQueue,
     speedMultiplier,
     setSpeedMultiplier,
     lastEvents,
@@ -222,9 +222,9 @@ export function App() {
                   onClearArmedAbility={() => setArmedAbilityId(null)}
                   onAction={dispatchAction}
                   onFallback2D={() => setRenderMode('2d')}
-                  beatProgress={beatProgress}
+                  beatProgressRef={beatProgressRef}
                   reducedMotion={reducedMotion}
-                  moveQueue={inputBufferRef.current.moveQueue}
+                  moveQueue={moveQueue}
                   onQueueMoveTo={queueMoveTo}
                 />
               </Suspense>
@@ -237,8 +237,8 @@ export function App() {
               onSelectTile={setSelectedTile}
               onClearArmedAbility={() => setArmedAbilityId(null)}
               onAction={dispatchAction}
-              beatProgress={beatProgress}
-              moveQueue={inputBufferRef.current.moveQueue}
+              beatProgressRef={beatProgressRef}
+              moveQueue={moveQueue}
               lastEvents={lastEvents}
               reducedMotion={reducedMotion}
               onQueueMoveTo={queueMoveTo}

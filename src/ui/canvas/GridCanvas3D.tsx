@@ -21,6 +21,7 @@ export interface GridCanvas3DProps {
   onAction: (action: PlayerTurnAction) => void;
   onFallback2D?: () => void;
   beatProgress?: number;
+  beatProgressRef?: { readonly current: number };
   reducedMotion?: boolean;
   moveQueue?: Array<{ wx: number; wy: number }>;
   onQueueMoveTo?: (wx: number, wy: number) => void;
@@ -73,6 +74,7 @@ export function GridCanvas3D({
   onAction,
   onFallback2D,
   beatProgress = 0,
+  beatProgressRef: externalBeatProgressRef,
   reducedMotion = false,
   moveQueue,
   onQueueMoveTo,
@@ -102,7 +104,7 @@ export function GridCanvas3D({
   worldRef.current = world;
   selectedRef.current = selectedTile;
   armedRef.current = armedAbilityId;
-  beatProgressRef.current = beatProgress;
+  beatProgressRef.current = externalBeatProgressRef ? externalBeatProgressRef.current : beatProgress;
   reducedMotionRef.current = reducedMotion;
   moveQueueRef.current = moveQueue ?? [];
 

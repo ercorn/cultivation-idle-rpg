@@ -58,12 +58,13 @@ export function useWorldEngine() {
   const [offlineSummary, setOfflineSummary] = useState<OfflineSummary | null>(null);
   const [selectedTile, setSelectedTile] = useState<TileCoord | null>(null);
   const [armedAbilityId, setArmedAbilityId] = useState<string | null>(null);
-  const [beatProgress, setBeatProgress] = useState(0);
   const [speedMultiplier, setSpeedMultiplier] = useState<SpeedMultiplier>(1);
   const [lastEvents, setLastEvents] = useState<LiveBeatEvent[]>([]);
+  const [moveQueue, setMoveQueue] = useState<Array<{ wx: number; wy: number }>>([]);
 
   const worldRef = useRef<WorldState>(world);
   worldRef.current = world;
+  const beatProgressRef = useRef(0);
   const inputBufferRef = useRef<InputBufferState>(createEmptyInputBuffer());
   const dirtySaveRef = useRef(false);
   const lastFlushMsRef = useRef(0);
@@ -129,7 +130,7 @@ export function useWorldEngine() {
 
   useEffect(() => {
     const onFlush = () => {
-      if (!ready) return;
+      if (!ready || !dirtySaveRef.current) return;
       flushSaveNow();
     };
     const onVisibilityChange = () => {
@@ -186,6 +187,7 @@ export function useWorldEngine() {
         dirtySaveRef.current = true;
         setWorld(latestWorld);
         setLastEvents(latestEvents);
+        setMoveQueue(inputBufferRef.current.moveQueue);
 
         const wallNow = Date.now();
         if (wallNow - lastFlushMsRef.current >= SAVE_THROTTLE_MS) {
@@ -193,7 +195,7 @@ export function useWorldEngine() {
         }
       }
 
-      setBeatProgress(Math.min(1, Math.max(0, accumulatorSec / tickSec)));
+      beatProgressRef.current = Math.min(1, Math.max(0, accumulatorSec / tickSec));
       rafId = window.requestAnimationFrame(tick);
     };
 
@@ -213,6 +215,7 @@ export function useWorldEngine() {
       cancelRequested: false,
       lastBufferedAt: Date.now(),
     };
+    setMoveQueue(path);
   }, []);
 
   const bufferAction = useCallback((action: PlayerTurnAction) => {
@@ -241,6 +244,7 @@ export function useWorldEngine() {
       cancelRequested: true,
       lastBufferedAt: Date.now(),
     };
+    setMoveQueue([]);
   }, []);
 
   const dispatchAction = useCallback(
@@ -282,6 +286,7 @@ export function useWorldEngine() {
     setArmedAbilityId(null);
     setOfflineSummary(null);
     setLastEvents([]);
+    setMoveQueue([]);
     setWorld(fresh);
     flushSaveNow(fresh);
   }, [flushSaveNow]);
@@ -307,7 +312,8 @@ export function useWorldEngine() {
     bufferAction,
     bufferZeroTick,
     cancelQueue,
-    beatProgress,
+    beatProgressRef,
+    moveQueue,
     speedMultiplier,
     setSpeedMultiplier,
     lastEvents,
