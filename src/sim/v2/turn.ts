@@ -15,7 +15,7 @@ import { collectActiveTags, getNormalizedPowerTier } from '../v3/paths';
 import { evaluateTagInteractions } from '../v3/tagMatrix';
 import { reincarnateIntoNextLifetime } from '../v3/legacy';
 import { PLANE_DEFS, isValidPlaneId, type PlaneId } from '../v3/planes';
-import { resolveArcChoice } from '../v3/arcs';
+import { maybeSpawnWorldArc, resolveArcChoice } from '../v3/arcs';
 import { recordNpcInteraction, type NpcInteractionKind } from '../v3/npcs';
 import { spawnEcologyForChunk } from '../v3/ecology';
 import {
@@ -213,9 +213,10 @@ function advanceTurnClock(state: WorldState): WorldState {
     stamina: Math.min(player.maxStamina, player.stamina + staminaRegen),
   };
 
-  return {
+  const nextTick = afterEnemies.worldTick + 1;
+  let nextWorld: WorldState = {
     ...afterEnemies,
-    worldTick: afterEnemies.worldTick + 1,
+    worldTick: nextTick,
     turnEconomy: {
       movePoints: afterEnemies.turnEconomy.maxMovePoints,
       maxMovePoints: afterEnemies.turnEconomy.maxMovePoints,
@@ -228,6 +229,11 @@ function advanceTurnClock(state: WorldState): WorldState {
     },
     entities: { ...afterEnemies.entities, slots },
   };
+  if (nextTick > 0 && nextTick % 12 === 0) {
+    const autoArc = maybeSpawnWorldArc(nextWorld, nextWorld.rngState);
+    nextWorld = { ...autoArc.state, rngState: autoArc.rngState };
+  }
+  return nextWorld;
 }
 
 function applyStrike(

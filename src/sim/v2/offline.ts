@@ -12,7 +12,7 @@ import { computeVisibility } from '../world/los';
 import { stepWeather } from '../world/weather';
 import { validateWorldState } from './invariants';
 import { appendChronicle, type WorldState } from './state';
-import { advanceActiveArcs } from '../v3/arcs';
+import { advanceActiveArcs, maybeSpawnWorldArc } from '../v3/arcs';
 import { tickNotableNpcsOffline } from '../v3/npcs';
 
 const SECONDS_PER_HOUR = 3600;
@@ -226,6 +226,10 @@ export function stepWorldOffline(
   // Advance emergent story arcs & autonomous Tier 2 NPCs across the elapsed offline window
   const preArcChronicleLen = current.chronicle.length;
   current = advanceActiveArcs(current, hours);
+  if (hours >= 6) {
+    const autoArc = maybeSpawnWorldArc(current, current.rngState);
+    current = { ...autoArc.state, rngState: autoArc.rngState };
+  }
   eventsLogged += Math.max(0, current.chronicle.length - preArcChronicleLen);
   const npcTick = tickNotableNpcsOffline(current.notableNpcs, hours, current.rngState);
   current = {

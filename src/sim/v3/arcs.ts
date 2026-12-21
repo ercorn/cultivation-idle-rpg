@@ -1,4 +1,5 @@
 import { ARCS_V3 } from '../data/v3/arcs';
+import { nextUint32, normalizeSeed } from '../rng';
 import { appendChronicle, type WorldState } from '../v2/state';
 
 export const MAX_ACTIVE_ARCS = 12;
@@ -168,4 +169,40 @@ export function resolveArcChoice(
       message: `${def.name}: chose "${choice.label}".`,
     },
   );
+}
+
+/**
+ * Deterministically spawns a new world arc when fewer than 3 arcs are active.
+ */
+export function maybeSpawnWorldArc(
+  state: WorldState,
+  rngState: number,
+): { state: WorldState; rngState: number; spawned: boolean } {
+  if (state.activeArcs.length >= 3 || state.activeArcs.length >= MAX_ACTIVE_ARCS) {
+    return { state, rngState, spawned: false };
+  }
+
+  const activeIds = new Set(state.activeArcs.map((a) => a.arcDefId));
+  const pool = Object.keys(ARCS_V3).filter((id) => !activeIds.has(id));
+  if (pool.length === 0) {
+    return { state, rngState, spawned: false };
+  }
+
+  let rng = normalizeSeed(rngState);
+  let rPick: number;
+  let rX: number;
+  let rY: number;
+  [rng, rPick] = nextUint32(rng);
+  [rng, rX] = nextUint32(rng);
+  [rng, rY] = nextUint32(rng);
+
+  const arcDefId = pool[rPick % pool.length]!;
+  const mx = 16 + (rX % 224);
+  const my = 16 + (rY % 224);
+  const nextState = spawnEventArc(state, arcDefId, mx, my);
+  return {
+    state: nextState,
+    rngState: rng,
+    spawned: nextState.activeArcs.length > state.activeArcs.length,
+  };
 }
