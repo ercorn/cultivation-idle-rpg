@@ -8,11 +8,22 @@ import wave1Monsters from '../../../src/sim/data/v3/packs/wave1/monsters.json';
 import { validateWorldState } from '../../../src/sim/v2/invariants';
 import { createInitialWorldState } from '../../../src/sim/v2/state';
 import { runEffectOps } from '../../../src/sim/v3/effectVm';
+import { validateMonsterPack } from '../../../src/sim/v3/packLoader';
 
 describe('v3 Track D Wave 1 content packs', () => {
-  it('loads 42+ abilities across all 7 traditions and executes every ability safely', () => {
+  it('loads 42 abilities across all 7 traditions and executes every ability safely', () => {
     const list = Object.values(ABILITIES_V3);
-    expect(list.length).toBeGreaterThanOrEqual(40);
+    expect(list.length).toBe(42);
+    for (const starterId of [
+      'meridian_sword_arc',
+      'cinder_rune_field',
+      'whispered_gaze',
+      'crimson_sovereign_fist',
+      'star_step_blink',
+      'spirit_blade_projection',
+    ]) {
+      expect(ABILITIES_V3[starterId]).toBeDefined();
+    }
     const coveredPaths = new Set(list.map((a) => a.pathId));
     for (const pid of Object.keys(PATHS_V3)) {
       expect(coveredPaths.has(pid), `missing path ${pid}`).toBe(true);
@@ -27,13 +38,29 @@ describe('v3 Track D Wave 1 content packs', () => {
     }
   });
 
-  it('loads 20+ species spanning all 4 ecology roles and tactical biomes', () => {
+  it('loads 20 species spanning all 4 ecology roles and tactical biomes', () => {
     const list = Object.values(SPECIES_V3);
-    expect(list.length).toBeGreaterThanOrEqual(18);
+    expect(list.length).toBe(20);
     const roles = new Set(list.map((s) => s.role));
     expect(roles.size).toBe(4);
     const biomes = new Set(list.flatMap((s) => s.biomes));
     expect(biomes.size).toBe(4);
+  });
+
+  it('rejects malformed monster entries without mutating baseRegistry', () => {
+    const base = { ...SPECIES_V3 };
+    const res = validateMonsterPack(
+      [
+        null,
+        { id: 'bad_role', name: 'Bad', role: 'invalid', biomes: ['spirit_valley'], minTier: 0, maxTier: 1, hp: 10, atk: 2, def: 1, speed: 5, faction: 'beast' },
+        { id: 'frac_hp', name: 'Tiny', role: 'passive_fauna', biomes: ['spirit_valley'], minTier: 0, maxTier: 1, hp: 0.2, atk: 1, def: 0, speed: 0.3, faction: 'beast' },
+      ],
+      base,
+    );
+    expect(res.rejectedCount).toBe(2);
+    expect(res.species.frac_hp!.hp).toBe(1);
+    expect(res.species.frac_hp!.speed).toBe(1);
+    expect(base).not.toHaveProperty('frac_hp');
   });
 
   it('contains zero blocked copyrighted terms in compiled Wave 1 JSON packs', () => {

@@ -1,4 +1,5 @@
 import type { AbilityV3Def } from './effectVm';
+import type { SpeciesDef } from '../data/v3/ecology';
 
 export interface ValidatedAbilityPack {
   readonly abilities: Readonly<Record<string, AbilityV3Def>>;
@@ -65,8 +66,6 @@ export function validateContentPack(
 
   return { abilities: merged, rejectedCount };
 }
-
-import type { SpeciesDef } from '../data/v3/ecology';
 
 const VALID_ROLES = new Set(['passive_fauna', 'predator', 'bloodline_beast', 'faction_patrol']);
 const VALID_BIOMES = new Set(['spirit_valley', 'misty_forest', 'crimson_gorge', 'ancient_ruins']);
@@ -137,13 +136,13 @@ export function validateMonsterPack(
       id,
       name,
       role: role as SpeciesDef['role'],
-      biomes: biomes as SpeciesDef['biomes'],
+      biomes: [...biomes] as SpeciesDef['biomes'],
       minTier: lo,
       maxTier: hi,
-      hp: Math.round(hp),
-      atk: Math.round(atk),
-      def: Math.round(def),
-      speed: Math.round(speed),
+      hp: Math.max(1, Math.round(hp)),
+      atk: Math.max(0, Math.round(atk)),
+      def: Math.max(0, Math.round(def)),
+      speed: Math.max(1, Math.round(speed)),
       faction: faction as SpeciesDef['faction'],
     };
   }
