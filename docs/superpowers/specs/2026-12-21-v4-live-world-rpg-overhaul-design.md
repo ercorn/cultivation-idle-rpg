@@ -1,7 +1,7 @@
 # v4 Live-World Cultivation RPG Overhaul — Design Specification
 
 **Date:** 2026-12-21  
-**Status:** Revision 3 — Pass 2 Audit Fixes Applied (Pending Pass 3 Final Audit)  
+**Status:** Revision 4 — Pass 3 Final Audit Clean (0 Critical; all 4 Important + 3 Minor notes patched)  
 **Companion Research Briefs:**
 - [01-novel-openings-and-fantasy.md](../../research/01-novel-openings-and-fantasy.md) (Chapters 1–100 structural pacing & 5 organic Gateways)
 - [02-modern-game-ai-living-world.md](../../research/02-modern-game-ai-living-world.md) (*Game AI Pro*, IAUS Utility AI, Smart Objects & Dual-LOD A-Life)
@@ -42,9 +42,9 @@ This spec transforms the game into an **unstoppable live-heartbeat open-world gr
    - Preserve existing `createInitialWorldState()`, `stepTurn()`, `turnEconomy`, and `stepWorldOffline()` unchanged so all **133 existing v2/v3 unit tests remain green** during Slices A–D.
    - New v4 gameplay uses `createV4InitialWorldState()`, `stepLiveBeat()`, and `stepSeclusionCompression()`. Default new-world factory in `src/ui/useWorldEngine.ts` and `src/storage/indexedDb.ts` switches to `createV4InitialWorldState()`.
 7. **Canonical Time Scale (`worldMinutes` + `birthWorldMinutes`):**
-   - `worldMinutes: number` — single monotonic in-world calendar timeline on `WorldState` (default `0`). **All** timestamps (`discoveryFlags`, `Chronicle`, `cooldownUntilMin`, `expiresAfterHours`, `gravelyInjuredUntilMin`) derive from `worldMinutes` (`hours = worldMinutes / 60`).
+   - `worldMinutes: number` — single monotonic in-world calendar timeline on `WorldState` (default `0`). **All** v4 timestamps (`discoveryFlags`, `ChronicleEntry.worldMinutes`, `cooldownUntilMin`, `expiresAfterHours`, `gravelyInjuredUntilMin`) derive from `worldMinutes` (`hours = worldMinutes / 60`).
    - `worldTick: number` — monotonic simulation step counter (`+1` per `1000 ms` live beat, `+1` per compressed secluded/offline day, `+1` per legacy `stepTurn` call).
-   - `cultivator.birthWorldMinutes: number` — persisted on `WorldState.cultivator` (default `0`). Reset to `birthWorldMinutes = worldMinutes` on `reincarnateIntoNextLifetime()` so youth resets **without** rewinding `worldMinutes` (weather, cooldowns, NPCs keep advancing).
+   - `cultivator.startingAgeYears: number` (default `16` for new worlds; on migrating a legacy save, initialized to `existing.cultivator.ageYears` so age never resets) and `cultivator.birthWorldMinutes: number` (default `0`). Reset `startingAgeYears = 16` and `birthWorldMinutes = worldMinutes` on `reincarnateIntoNextLifetime()` so youth resets **without** rewinding `worldMinutes`.
    - **Age formula (zero float drift):** `ageYears = startingAgeYears + (worldMinutes - birthWorldMinutes) / 525_600`.
    - **Live beat scale:** `1 live beat = 15 in-world minutes` (`4 beats = 1 hour`, `96 beats = 1 day`).
    - **Live resource drain:** Per-beat hunger drain in `stepLiveBeat` is **`0.08`** (~20.8 real minutes from `100` to `0` at `1×`).
@@ -56,8 +56,10 @@ This spec transforms the game into an **unstoppable live-heartbeat open-world gr
 - `discoveryFlags?: Partial<Record<DiscoveryFlagId, number>>` (maps flag ID → `worldMinutes` unlocked, finite `>= 0`)
 - `gravelyInjuredUntilMin?: number` (finite `>= 0`; active when `> worldMinutes`)
 - `seclusionStreak?: number` (integer `>= 0`)
+- `cultivator.startingAgeYears?: number` (finite, `> 0`)
 - `cultivator.birthWorldMinutes?: number` (finite, `<= worldMinutes`)
-- `agentAi?: AgentAiRecord[]` (AoS, length `<= MAX_ENTITIES`, COW-cloned per mutated record)
+- `ChronicleEntry.worldMinutes?: number` (optional additive field alongside existing `tick: number`)
+- `agentAi?: (AgentAiRecord | null)[]` (sparse AoS matching `EntityTable.slots` indices `0..255`, fixed length `<= MAX_ENTITIES`, COW-cloned per mutated record)
 - `smartObjects?: SmartObjectRecord[]` (length `<= 256`)
 - `factionRelations?: number[]` (row-major `NUM_FACTIONS × NUM_FACTIONS`, finite in `[-100, 100]`)
 - `macroActors?: MacroActorRecord[]` (length `<= 64`)
@@ -126,7 +128,7 @@ Shared across `GridCanvas.tsx` (2.5D) and `GridCanvas3D.tsx` (Three.js diorama):
   - `EntitySpatialIndex` (`occHead: Int16Array(512)`, `occNext: Int16Array(MAX_ENTITIES)`, `perHead: Int16Array(512)`, `perNext: Int16Array(MAX_ENTITIES)`) — rebuilt once per beat (`O(1)`).
   - IAUS consideration scratch `Float32Array(16)`.
 - **Persisted Deterministic State (`WorldState` optional fields, plain JSON-safe objects/arrays, COW-cloned on write):**
-  - `agentAi: AgentAiRecord[]` — **Array of Structs (AoS)** indexed by active entity slot (`0..255`).
+  - `agentAi: (AgentAiRecord | null)[]` — sparse **Array of Structs (AoS)** matching `EntityTable.slots` indices `0..255`.
   - `smartObjects: SmartObjectRecord[]` (`MAX_LOCAL_SMART_OBJECTS = 256`).
   - `factionRelations: number[]` (row-major `NUM_FACTIONS × NUM_FACTIONS`, values `[-100, +100]`).
   - `macroActors: MacroActorRecord[]` (`MAX_MACRO_ACTORS = 64`).
@@ -190,7 +192,7 @@ Stored on `WorldState` as `discoveryFlags?: Partial<Record<DiscoveryFlagId, numb
 - Spawns inside a Guard-protected Frontier Settlement clearing (zero hostiles within `dist <= 10`).
 - Pure mortal starter inventory: `wild_fruit: 2`, zero `spiritStones`, zero supernatural scrolls/abilities/paths. **`Bag` is visible in Beat 1** for mundane food/tools (`Spirit Stones` hidden until `QI_SENSED`).
 - **Guaranteed Anomaly Discoverability:** Spawn a visually distinct walkable anomaly tile (*Humming Stone / Cracked Vein*) `3–5` tiles from the settlement clearing, AND widen `OBSERVE_TILE` to inspect the player's standing tile + 8 adjacent tiles (`Chebyshev dist <= 1`).
-- Slice A organic unlock hooks: observing anomaly → `FIRST_ANOMALY_SEEN` + `QI_SENSED`; foraging/hunger → `FIRST_HARDSHIP_SKILL`; resting → `CAMP_LEARNED`; taking/dealing damage → `COMBAT_ENGAGED`; NPC interactions enforce `dist <= 1` proximity via `getNotableNpcAtTile()`.
+- Slice A organic unlock hooks: observing anomaly → `FIRST_ANOMALY_SEEN` + `QI_SENSED`; foraging/hunger → `FIRST_HARDSHIP_SKILL`; resting → `CAMP_LEARNED`; taking/dealing damage → `COMBAT_ENGAGED`; NPC interactions enforce `dist <= 1` proximity in the `INTERACT_NPC` handler/caller (while `getNotableNpcAtTile()` continues checking exact tile equality).
 
 ### 3.3 HUD Visibility Matrix (8 Discovery Tiers)
 *(Zero locked placeholders; hardcoded `[v3]` abilities & `All (N)` removed; `Export/Import` moved to Settings modal; `protoSkills` shown only when `xp > 0 || rank > 0`.)*
@@ -200,7 +202,7 @@ Stored on `WorldState` as `discoveryFlags?: Partial<Record<DiscoveryFlagId, numb
 | **StatusBar: Realm / Power Rank** | Hidden | Hidden | Diegetic (*Initiate*) | Full Realm | Full Realm | Full Realm | + Power Rank | + Power Rank |
 | **StatusBar: Weather & Time** | Season · Weather | Season · Weather | Full + Temp | Full | Full | Full | Full | Full |
 | **StatusBar: Nearest Site `(Xm)`** | Hidden | Hidden | Hidden | Hidden | Hidden | Full (`MAP_ACQUIRED`) | Full | Full |
-| **StatusBar: Age / Lifespan** | Age only (`19y`) | Age only | Full (`age/lifespan`) | Full | Full | Full | Full | Full |
+| **StatusBar: Age / Lifespan** | Age only (`16y`) | Age only | Full (`age/lifespan`) | Full | Full | Full | Full | Full |
 | **StatusBar: HP / Stamina / Hunger** | Diegetic (*Healthy*) | Full numbers | Full | Full | Full | Full | Full | Full |
 | **StatusBar: Qi & `eff%`** | **Hidden** | **Hidden** | Full | Full | Full | Full | Full | Full |
 | **StatusBar: `Comp / Inst`** | **Hidden** | **Hidden** | Hidden | Full | Full | Full | Full | Full |
@@ -257,8 +259,9 @@ Across Ch 1–200 of the 11 reference novels, survival outcomes skew strongly to
 
 ### 6.2 Cache Keying & Async Pre-Hydration Contract (Fixes Chicken-and-Egg Deadlock)
 - Key `atlasCache` and `historyCache` in `src/sim/v3/worldBridge.ts` by **`${worldSeed}:${bundleId ?? 'procedural'}`**.
+- Add optional `bundleId?: string` parameter to **`getOrBuildMacroAtlas(worldSeed, bundleId?)`**, **`getOrBuildWorldHistory(worldSeed, bundleId?)`**, and **`seedInitialNotableNpcs(worldSeed, bundleId?)`**, threading `state.worldBundleId` from callers.
 - Add **`registerWorldBundle(worldSeed, bundleId, atlas, history)`** in `worldBridge.ts`.
-- Split `src/storage/indexedDb.ts` boot into **`peekRawSaveMeta()`** (reads `{ worldSeed, worldBundleId }` from raw JSON *before* calling `migrateWorldState`) → UI `await ensureWorldBundleLoaded(seed, bundleId)` → `migrateWorldState(raw)`.
+- Split `src/storage/indexedDb.ts` boot into **`peekRawSaveMeta()`** (reads `{ worldSeed, worldBundleId }` from `WORLD_PRIMARY_KEY`, falling back to `WORLD_BACKUP_KEY` if primary is missing/corrupt, *before* calling `migrateWorldState`) → UI `await ensureWorldBundleLoaded(seed, bundleId)` → `migrateWorldState(raw)`.
 - Add **`importWorldStringAsync(rawStr, ensureBundle)`** in `src/storage/exportImport.ts` for UI `CIRPG2:` imports (keeping synchronous `importWorldString` for legacy/procedural tests).
 - **Curated Pre-Generated Worlds (`tools/world-bake/`):** Build-time offline baker (`100k–200k` droplets + deep legends) loading in `< 50 ms`; **Custom Seeds** run in a Web Worker (`1–5 s` live progress view); **Headless Tests** fall back to the fast synchronous generator (`~25–41 ms`).
 
