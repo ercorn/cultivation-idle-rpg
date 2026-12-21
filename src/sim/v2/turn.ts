@@ -16,7 +16,7 @@ import { evaluateTagInteractions } from '../v3/tagMatrix';
 import { reincarnateIntoNextLifetime } from '../v3/legacy';
 import { PLANE_DEFS, isValidPlaneId, type PlaneId } from '../v3/planes';
 import { maybeSpawnWorldArc, resolveArcChoice } from '../v3/arcs';
-import { recordNpcInteraction, type NpcInteractionKind } from '../v3/npcs';
+import { getNotableNpcBoardCoord, recordNpcInteraction, type NpcInteractionKind } from '../v3/npcs';
 import { spawnEcologyForChunk } from '../v3/ecology';
 import { projectMacroIntoChunk } from '../v3/landmarks';
 import { getOrBuildMacroAtlas, getOrBuildWorldHistory } from '../v3/worldBridge';
@@ -32,6 +32,7 @@ import { nextUint32 } from '../rng';
 import { chunkKey, cloneChunksMap, getOrCreateChunk, worldToChunk } from '../world/chunk';
 import { computeVisibility } from '../world/los';
 import { applySurfaceReaction, tickChunkSurfaces } from '../world/surfaces';
+import { DISCOVERY_FLAGS, unlockFlag } from './discovery';
 import { validateWorldState } from './invariants';
 import { appendChronicle, markChunkDirty, type WorldState } from './state';
 
@@ -52,9 +53,10 @@ export type PlayerTurnAction =
   | { type: 'TRIGGER_REINCARNATION'; causeOfDeath: string }
   | { type: 'INTERACT_NPC'; npcId: string; interactionKind: NpcInteractionKind }
   | { type: 'RESOLVE_ARC_CHOICE'; arcInstanceId: string; choiceId: string }
+  | { type: 'WAIT' }
   | { type: 'END_TURN' };
 
-function computePlayerAtk(state: WorldState): number {
+export function computePlayerAtk(state: WorldState): number {
   const player = state.entities.slots[0]!;
   const eff = getEfficiencyPct(player.stamina, player.maxStamina, state.protoSkills.famine.rank) / 100;
   const weaponDef = state.cultivator.equippedWeaponId
@@ -69,7 +71,7 @@ function computePlayerAtk(state: WorldState): number {
   return Math.max(1, Math.round((player.atk + weaponBonus + skillBonus) * eff));
 }
 
-function computePlayerDef(state: WorldState): number {
+export function computePlayerDef(state: WorldState): number {
   const player = state.entities.slots[0]!;
   const armorDef = state.cultivator.equippedArmorId
     ? ITEMS_TABLE[state.cultivator.equippedArmorId]
@@ -238,7 +240,7 @@ function advanceTurnClock(state: WorldState): WorldState {
   return nextWorld;
 }
 
-function applyStrike(
+export function applyStrike(
   state: WorldState,
   abilityId: string,
   targetWx: number,
@@ -671,13 +673,21 @@ export function stepTurn(inputState: WorldState, action: PlayerTurnAction): Worl
       if (!state.turnEconomy.hasSwift) {
         return appendChronicle(state, { kind: 'warning', message: 'No Swift Action left.' });
       }
-      const pPos = worldToChunk(player.wx, player.wy);
-      const pChunk = getOrCreateChunk(state.chunks, state.worldSeed, pPos.cx, pPos.cy, state.currentPlane);
-      const terrain = pChunk.terrain[pPos.idx]!;
-      const richTile =
-        terrain === TerrainId.SpiritVein ||
-        terrain === TerrainId.Altar ||
-        terrain === TerrainId.RuinFloor;
+      let richTile = false;
+      let sawAnomaly = false;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const tPos = worldToChunk(player.wx + dx, player.wy + dy);
+          const tChunk = getOrCreateChunk(state.chunks, state.worldSeed, tPos.cx, tPos.cy, state.currentPlane);
+          const terrain = tChunk.terrain[tPos.idx]!;
+          if (terrain === TerrainId.SpiritVein || terrain === TerrainId.Altar) {
+            richTile = true;
+            sawAnomaly = true;
+          } else if (terrain === TerrainId.RuinFloor) {
+            richTile = true;
+          }
+        }
+      }
       const compGain = richTile ? 2 : 1;
       const skills = grantSkillXp(state.protoSkills, 'observation', richTile ? 6 : 3).skills;
       const nextComp = Math.min(state.cultivator.comprehensionCap, state.cultivator.comprehension + compGain);
@@ -702,6 +712,18 @@ export function stepTurn(inputState: WorldState, action: PlayerTurnAction): Worl
           wy: player.wy,
         },
       );
+      if (sawAnomaly) {
+        next = unlockFlag(
+          next,
+          DISCOVERY_FLAGS.FIRST_ANOMALY_SEEN,
+          'You notice a faint hum radiating from nearby ground.',
+        );
+        next = unlockFlag(
+          next,
+          DISCOVERY_FLAGS.QI_SENSED,
+          'A subtle current brushes your senses—the world breathes with unseen energy.',
+        );
+      }
       break;
     }
 
@@ -972,7 +994,13 @@ export function stepTurn(inputState: WorldState, action: PlayerTurnAction): Worl
       if (idx === -1) {
         return appendChronicle(state, { kind: 'warning', message: 'NPC not found.' });
       }
-      const res = recordNpcInteraction(state.notableNpcs[idx]!, action.interactionKind, state.worldTick);
+      const npc = state.notableNpcs[idx]!;
+      const npcCoord = getNotableNpcBoardCoord(npc, idx);
+      const dist = Math.max(Math.abs(npcCoord.wx - player.wx), Math.abs(npcCoord.wy - player.wy));
+      if (dist > 1) {
+        return appendChronicle(state, { kind: 'warning', message: 'Too far away to speak.' });
+      }
+      const res = recordNpcInteraction(npc, action.interactionKind, state.worldTick);
       const nextNpcs = [...state.notableNpcs];
       nextNpcs[idx] = res.npc;
       next = appendChronicle(
@@ -984,6 +1012,19 @@ export function stepTurn(inputState: WorldState, action: PlayerTurnAction): Worl
 
     case 'RESOLVE_ARC_CHOICE': {
       next = resolveArcChoice(state, action.arcInstanceId, action.choiceId);
+      break;
+    }
+
+    case 'WAIT': {
+      const slots = [...state.entities.slots];
+      slots[0] = {
+        ...player,
+        stamina: Math.min(player.maxStamina, player.stamina + 4),
+      };
+      next = {
+        ...state,
+        entities: { ...state.entities, slots },
+      };
       break;
     }
 

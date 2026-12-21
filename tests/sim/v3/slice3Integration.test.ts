@@ -6,6 +6,7 @@ import { stepWorldOffline } from '../../../src/sim/v2/offline';
 import { createInitialWorldState } from '../../../src/sim/v2/state';
 import { stepTurn } from '../../../src/sim/v2/turn';
 import { spawnEventArc } from '../../../src/sim/v3/arcs';
+import { getNotableNpcBoardCoord } from '../../../src/sim/v3/npcs';
 
 describe('v3 Slice 3 integration (arcs, NPCs, offline progression, migration)', () => {
   it('migrates legacy CIRPG2 saves missing activeArcs and notableNpcs cleanly', () => {
@@ -31,7 +32,12 @@ describe('v3 Slice 3 integration (arcs, NPCs, offline progression, migration)', 
 
   it('handles INTERACT_NPC and RESOLVE_ARC_CHOICE round-tripping through serialize/migrate', () => {
     let state = createInitialWorldState(717);
-    const npcId = state.notableNpcs[0]!.id;
+    const npc = state.notableNpcs[0]!;
+    const npcId = npc.id;
+    const npcCoord = getNotableNpcBoardCoord(npc, 0);
+    const slots = [...state.entities.slots];
+    slots[0] = { ...slots[0]!, wx: npcCoord.wx - 1, wy: npcCoord.wy };
+    state = { ...state, entities: { ...state.entities, slots } };
     state = stepTurn(state, { type: 'INTERACT_NPC', npcId, interactionKind: 'gift' });
     expect(state.notableNpcs[0]!.memories.length).toBe(1);
     expect(state.notableNpcs[0]!.favor).toBeGreaterThan(0);
