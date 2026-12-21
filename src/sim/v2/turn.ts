@@ -251,8 +251,8 @@ function applyStrike(
   const dist = Math.max(Math.abs(targetWx - player.wx), Math.abs(targetWy - player.wy));
   const pPos = worldToChunk(player.wx, player.wy);
   const tPos = worldToChunk(targetWx, targetWy);
-  const pChunk = getOrCreateChunk(state.chunks, state.worldSeed, pPos.cx, pPos.cy);
-  const tChunk = getOrCreateChunk(state.chunks, state.worldSeed, tPos.cx, tPos.cy);
+  const pChunk = getOrCreateChunk(state.chunks, state.worldSeed, pPos.cx, pPos.cy, state.currentPlane);
+  const tChunk = getOrCreateChunk(state.chunks, state.worldSeed, tPos.cx, tPos.cy, state.currentPlane);
   const pElev = pChunk.elevation[pPos.idx]!;
   const tElev = tChunk.elevation[tPos.idx]!;
   const effectiveRange = def.range + (pElev > tElev ? 1 : 0);
@@ -278,11 +278,12 @@ function applyStrike(
     };
     let next: WorldState = {
       ...state,
+      chunks: cloneChunksMap(state.chunks),
       turnEconomy: { ...state.turnEconomy, hasSwift: false },
       entities: { ...state.entities, slots },
-      dirtyChunkKeys: markChunkDirty(state.dirtyChunkKeys, chunkKey(tPos.cx, tPos.cy)),
+      dirtyChunkKeys: markChunkDirty(state.dirtyChunkKeys, chunkKey(tPos.cx, tPos.cy, state.currentPlane)),
     };
-    computeVisibility(next.chunks, next.worldSeed, targetWx, targetWy, 7);
+    computeVisibility(next.chunks, next.worldSeed, targetWx, targetWy, 7, state.currentPlane);
     validateWorldState(next);
     return next;
   }
@@ -513,7 +514,8 @@ export function stepTurn(inputState: WorldState, action: PlayerTurnAction): Worl
         return appendChronicle(state, { kind: 'warning', message: 'Out of Movement this turn; End Turn.' });
       }
       const tPos = worldToChunk(tx, ty);
-      const tChunk = getOrCreateChunk(state.chunks, state.worldSeed, tPos.cx, tPos.cy);
+      const nextChunks = cloneChunksMap(state.chunks);
+      const tChunk = getOrCreateChunk(nextChunks, state.worldSeed, tPos.cx, tPos.cy, state.currentPlane);
       if (!isTerrainWalkable(tChunk.terrain[tPos.idx]!)) {
         return state;
       }
@@ -537,15 +539,16 @@ export function stepTurn(inputState: WorldState, action: PlayerTurnAction): Worl
 
       next = {
         ...state,
+        chunks: nextChunks,
         turnEconomy: {
           ...state.turnEconomy,
           movePoints: state.turnEconomy.movePoints - 1,
         },
         protoSkills: skills,
         entities: { ...state.entities, slots },
-        dirtyChunkKeys: markChunkDirty(state.dirtyChunkKeys, chunkKey(tPos.cx, tPos.cy)),
+        dirtyChunkKeys: markChunkDirty(state.dirtyChunkKeys, chunkKey(tPos.cx, tPos.cy, state.currentPlane)),
       };
-      computeVisibility(next.chunks, next.worldSeed, tx, ty, 7);
+      computeVisibility(next.chunks, next.worldSeed, tx, ty, 7, state.currentPlane);
       break;
     }
 

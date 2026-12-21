@@ -5,6 +5,7 @@ import { MAX_ENTITIES, getEntitySlotAt } from '../../sim/entities/entityTable';
 import type { WorldState } from '../../sim/v2/state';
 import type { PlayerTurnAction } from '../../sim/v2/turn';
 import { CHUNK_SIZE, chunkKey, worldToChunk } from '../../sim/world/chunk';
+import { PLANE_DEFS } from '../../sim/v3/planes';
 import type { TileCoord } from '../useWorldEngine';
 
 interface GridCanvasProps {
@@ -208,7 +209,7 @@ export function GridCanvas({
 
       const armedDef = armedRef.current ? ABILITIES_TABLE[armedRef.current] : undefined;
       const pPos = worldToChunk(player.wx, player.wy);
-      const pElev = curWorld.chunks.get(chunkKey(pPos.cx, pPos.cy))?.elevation[pPos.idx] ?? 0;
+      const pElev = curWorld.chunks.get(chunkKey(pPos.cx, pPos.cy, curWorld.currentPlane))?.elevation[pPos.idx] ?? 0;
 
       // 1. Render 2.5D beveled terrain tiles & procedural features
       for (let row = 0; row < VIEW_ROWS; row++) {
@@ -219,7 +220,7 @@ export function GridCanvas({
           const basePy = row * TILE_PX;
 
           const { cx, cy, lx, ly } = worldToChunk(wx, wy);
-          const chunk = curWorld.chunks.get(chunkKey(cx, cy));
+          const chunk = curWorld.chunks.get(chunkKey(cx, cy, curWorld.currentPlane));
           const idx = ly * CHUNK_SIZE + lx;
 
           if (!chunk) {
@@ -591,8 +592,26 @@ export function GridCanvas({
     }
   };
 
+  const planeTint =
+    world.currentPlane === 1
+      ? 'bg-emerald-500/10 border-emerald-400/40 text-emerald-200'
+      : world.currentPlane === 2
+        ? 'bg-indigo-500/12 border-indigo-400/40 text-indigo-200'
+        : world.currentPlane === 3
+          ? 'bg-violet-500/12 border-violet-400/40 text-violet-200'
+          : world.currentPlane === 4
+            ? 'bg-amber-500/12 border-amber-400/40 text-amber-200'
+            : '';
+
   return (
     <div className="relative flex items-center justify-center overflow-hidden rounded border border-ink-border bg-obsidian p-1">
+      {world.currentPlane > 0 && (
+        <div
+          className={`pointer-events-none absolute left-2 top-2 z-10 rounded border px-2 py-0.5 text-[10px] font-medium backdrop-blur-sm ${planeTint}`}
+        >
+          {PLANE_DEFS[world.currentPlane].name} · Qi ×{PLANE_DEFS[world.currentPlane].qiMult.toFixed(1)}
+        </div>
+      )}
       <canvas
         ref={canvasRef}
         onClick={handleCanvasClick}

@@ -122,6 +122,15 @@ export function generateChunk(worldSeed: number, cx: number, cy: number, planeId
     qiDensity[0] = 60;
   }
 
+  // Scale ambient Qi richness on upper planes (planeId 0 stays byte-identical with v2)
+  if (planeId > 0) {
+    const planeQiMults = [1.0, 1.8, 2.2, 2.8, 4.0];
+    const mult = planeQiMults[planeId] ?? 1.0;
+    for (let i = 0; i < CHUNK_TILES; i++) {
+      qiDensity[i] = Math.min(255, Math.round(qiDensity[i]! * mult));
+    }
+  }
+
   return {
     cx,
     cy,
