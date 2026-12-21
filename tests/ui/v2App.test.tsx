@@ -39,40 +39,41 @@ describe('v2 Grid Sim App', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders StatusBar metrics and mounts the Canvas2D grid viewport', async () => {
+  it('renders Beat 1 StatusBar metrics and mounts the Canvas2D grid viewport', async () => {
     render(<App />);
 
     await waitFor(() => {
-      expect(screen.getByText(/Power Rank/i)).toBeTruthy();
+      expect(screen.getByText(/Stamina/i)).toBeTruthy();
     });
-    expect(screen.getByText(/Stamina/i)).toBeTruthy();
-    expect(screen.getByText(/eff%/i)).toBeTruthy();
     expect(screen.getByText(/^Age/i)).toBeTruthy();
+    expect(screen.getByText(/Hunger/i)).toBeTruthy();
+
+    // Beat 1 hides supernatural metrics until discovered
+    expect(screen.queryByText(/Power Rank/i)).toBeNull();
+    expect(screen.queryByText(/eff%/i)).toBeNull();
 
     const canvas = document.querySelector('canvas');
     expect(canvas).toBeTruthy();
   });
 
-  it('supports End Turn, Forage, and switching HUD drawers without crashing', async () => {
+  it('supports Stop / Wait, Forage, switching Beat 1 drawers, and opening SettingsModal', async () => {
     render(<App />);
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: /End Turn/i })).toBeTruthy();
+      expect(screen.getByRole('button', { name: /Stop \/ Wait/i })).toBeTruthy();
     });
 
     fireEvent.click(screen.getByRole('button', { name: /Forage/i }));
-    fireEvent.click(screen.getByRole('button', { name: /End Turn/i }));
-
-    fireEvent.click(screen.getByRole('button', { name: /^Skills$/i }));
-    expect(screen.getByText(/Long March/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Stop \/ Wait/i }));
 
     fireEvent.click(screen.getByRole('button', { name: /^Bag$/i }));
-    expect(screen.getByText(/Spirit Stones/i)).toBeTruthy();
-
-    fireEvent.click(screen.getByRole('button', { name: /^Camp$/i }));
-    expect(screen.getByText(/Rest at Camp/i)).toBeTruthy();
+    expect(screen.getByText(/Unarmed/i)).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: /^Chronicle$/i }));
+
+    // Export / Import now lives inside SettingsModal
+    fireEvent.click(screen.getByRole('button', { name: /Settings/i }));
+    expect(screen.getByRole('dialog')).toBeTruthy();
     expect(screen.getByText(/Export \/ Import/i)).toBeTruthy();
   });
 });

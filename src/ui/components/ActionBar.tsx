@@ -1,14 +1,35 @@
 import { ABILITIES_TABLE } from '../../sim/data/v2/abilities';
 import { ABILITIES_V3 } from '../../sim/data/v3/abilities';
 import { REALMS_V2 } from '../../sim/data/v2/realms';
+import { DISCOVERY_FLAGS, hasFlag } from '../../sim/v2/discovery';
 import type { WorldState } from '../../sim/v2/state';
 import type { PlayerTurnAction } from '../../sim/v2/turn';
+import type { SpeedMultiplier } from '../useWorldEngine';
 
 interface ActionBarProps {
   world: WorldState;
   armedAbilityId: string | null;
   onArmAbility: (abilityId: string | null) => void;
   onAction: (action: PlayerTurnAction) => void;
+  speedMultiplier?: SpeedMultiplier;
+  onChangeSpeed?: (next: SpeedMultiplier) => void;
+  onStopWait?: () => void;
+}
+
+const SPEED_OPTIONS: readonly SpeedMultiplier[] = [0.5, 1, 2];
+
+function hasNearbyHostile(world: WorldState): boolean {
+  const player = world.entities.slots[0];
+  if (!player) return false;
+  for (let i = 1; i < world.entities.slots.length; i++) {
+    const e = world.entities.slots[i];
+    if (!e || e.hp <= 0) continue;
+    if (e.faction === 'player' || e.faction === 'summon') continue;
+    if (Math.max(Math.abs(e.wx - player.wx), Math.abs(e.wy - player.wy)) <= 5) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export function ActionBar({
@@ -16,41 +37,58 @@ export function ActionBar({
   armedAbilityId,
   onArmAbility,
   onAction,
+  speedMultiplier = 1,
+  onChangeSpeed,
+  onStopWait,
 }: ActionBarProps) {
   const player = world.entities.slots[0]!;
-  const known = world.cultivator.knownAbilities
-    .map((id) => ABILITIES_TABLE[id])
-    .filter((def): def is NonNullable<typeof def> => Boolean(def))
-    .slice(0, 4);
+  const pathAwakened = hasFlag(world, DISCOVERY_FLAGS.PATH_AWAKENED);
+  const combatEngaged = hasFlag(world, DISCOVERY_FLAGS.COMBAT_ENGAGED);
+  const campLearned = hasFlag(world, DISCOVERY_FLAGS.CAMP_LEARNED);
+
+  // Beat 1: hide abilities completely. Show learned abilities once PATH_AWAKENED,
+  // or basic_strike when COMBAT_ENGAGED and a hostile is nearby.
+  const visibleAbilities = pathAwakened
+    ? world.cultivator.knownAbilities
+        .map((id) => ABILITIES_TABLE[id])
+        .filter((def): def is NonNullable<typeof def> => Boolean(def))
+        .slice(0, 4)
+    : combatEngaged && hasNearbyHostile(world) && ABILITIES_TABLE.basic_strike
+      ? [ABILITIES_TABLE.basic_strike]
+      : [];
+
+  const handleStopWait = () => {
+    onArmAbility(null);
+    if (onStopWait) {
+      onStopWait();
+    } else {
+      onAction({ type: 'WAIT' });
+    }
+  };
 
   return (
     <section className="rounded border border-ink-border bg-ink p-2.5">
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-parchment-muted">
-        <div className="flex items-center gap-2 font-mono">
+      {armedAbilityId && (
+        <div className="mb-2 flex items-center justify-between text-[11px] text-gold">
           <span>
-            Move: <strong className="text-parchment">{world.turnEconomy.movePoints}</strong>/
-            {world.turnEconomy.maxMovePoints}
-          </span>
-          <span className={world.turnEconomy.hasAction ? 'text-jade' : 'text-parchment-muted/50'}>
-            [Action]
-          </span>
-          <span className={world.turnEconomy.hasSwift ? 'text-gold' : 'text-parchment-muted/50'}>
-            [Swift]
-          </span>
-        </div>
-        {armedAbilityId && (
-          <span className="text-gold">
             Targeting{' '}
             {armedAbilityId.startsWith('v3:')
               ? ABILITIES_V3[armedAbilityId.slice(3)]?.name ?? armedAbilityId.slice(3)
               : ABILITIES_TABLE[armedAbilityId]?.name ?? armedAbilityId}{' '}
             — tap tile
           </span>
-        )}
-      </div>
+          <button
+            type="button"
+            onClick={() => onArmAbility(null)}
+            className="rounded border border-ink-border px-1.5 py-0.5 text-[10px] text-parchment-muted hover:text-parchment"
+          >
+            Cancel
+          </button>
+        </div>
+      )}
 
       <div className="flex flex-wrap items-center gap-1.5">
-        {known.map((ability, idx) => {
+        {visibleAbilities.map((ability, idx) => {
           const isArmed = armedAbilityId === ability.id;
           return (
             <button
@@ -97,39 +135,68 @@ export function ActionBar({
           Observe
         </button>
 
-        {(() => {
-          const nextRealm = REALMS_V2[world.cultivator.realmIndex + 1];
-          const req = nextRealm ? Math.min(nextRealm.requiredComprehension, world.cultivator.comprehensionCap) : Infinity;
-          if (!nextRealm || world.cultivator.comprehension < req) return null;
-          return (
-            <button
-              type="button"
-              onClick={() => onAction({ type: 'ATTEMPT_BREAKTHROUGH' })}
-              className="rounded border border-gold bg-gold/20 px-2.5 py-1.5 text-xs font-semibold text-gold hover:bg-gold/30"
-            >
-              Breakthrough
-            </button>
-          );
-        })()}
-
         <button
           type="button"
-          onClick={() => onAction({ type: 'SET_CAMP_HERE' })}
+          onClick={() => onAction({ type: 'WAIT' })}
           className="rounded border border-ink-border bg-obsidian px-2.5 py-1.5 text-xs text-parchment-muted hover:text-parchment"
         >
-          Set Camp
+          Rest
         </button>
 
-        <button
-          type="button"
-          onClick={() => {
-            onArmAbility(null);
-            onAction({ type: 'END_TURN' });
-          }}
-          className="ml-auto rounded border border-gold/50 bg-gold/10 px-3 py-1.5 text-xs font-semibold text-gold hover:bg-gold/20"
-        >
-          End Turn
-        </button>
+        {pathAwakened &&
+          (() => {
+            const nextRealm = REALMS_V2[world.cultivator.realmIndex + 1];
+            const req = nextRealm
+              ? Math.min(nextRealm.requiredComprehension, world.cultivator.comprehensionCap)
+              : Infinity;
+            if (!nextRealm || world.cultivator.comprehension < req) return null;
+            return (
+              <button
+                type="button"
+                onClick={() => onAction({ type: 'ATTEMPT_BREAKTHROUGH' })}
+                className="rounded border border-gold bg-gold/20 px-2.5 py-1.5 text-xs font-semibold text-gold hover:bg-gold/30"
+              >
+                Breakthrough
+              </button>
+            );
+          })()}
+
+        {campLearned && (
+          <button
+            type="button"
+            onClick={() => onAction({ type: 'SET_CAMP_HERE' })}
+            className="rounded border border-ink-border bg-obsidian px-2.5 py-1.5 text-xs text-parchment-muted hover:text-parchment"
+          >
+            Set Camp
+          </button>
+        )}
+
+        <div className="ml-auto flex items-center gap-1.5">
+          <div className="flex items-center overflow-hidden rounded border border-ink-border bg-obsidian text-[11px]">
+            {SPEED_OPTIONS.map((opt) => (
+              <button
+                key={opt}
+                type="button"
+                onClick={() => onChangeSpeed?.(opt)}
+                className={`px-2 py-1 font-mono transition ${
+                  speedMultiplier === opt
+                    ? 'bg-gold/20 text-gold'
+                    : 'text-parchment-muted hover:text-parchment'
+                }`}
+              >
+                {opt}×
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={handleStopWait}
+            className="rounded border border-gold/50 bg-gold/10 px-3 py-1.5 text-xs font-semibold text-gold hover:bg-gold/20"
+          >
+            Stop / Wait
+          </button>
+        </div>
       </div>
 
       <div className="mt-2 flex items-center gap-1 text-[11px] sm:hidden">
@@ -151,53 +218,6 @@ export function ActionBar({
             {label}
           </button>
         ))}
-      </div>
-      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-        {Object.values(ABILITIES_V3)
-          .filter(
-            (ab) =>
-              world.cultivator.activePaths.includes(ab.pathId) ||
-              ab.id === 'meridian_sword_arc' ||
-              ab.id === 'crimson_sovereign_fist',
-          )
-          .slice(0, 6)
-          .map((ab) => {
-          const armedKey = `v3:${ab.id}`;
-          const isArmed = armedAbilityId === armedKey;
-          const noSlot =
-            (ab.slot === 'action' && !world.turnEconomy.hasAction) ||
-            (ab.slot === 'swift' && !world.turnEconomy.hasSwift);
-          return (
-            <button
-              key={ab.id}
-              type="button"
-              disabled={noSlot}
-              onClick={() => {
-                if (ab.targeting.shape === 'self') {
-                  onArmAbility(null);
-                  onAction({
-                    type: 'CAST_V3_ABILITY',
-                    abilityId: ab.id,
-                    targetWx: player.wx,
-                    targetWy: player.wy,
-                  });
-                } else {
-                  onArmAbility(isArmed ? null : armedKey);
-                }
-              }}
-              className={`rounded border px-2 py-1 text-[11px] transition ${
-                noSlot
-                  ? 'cursor-not-allowed border-ink-border/50 bg-obsidian text-parchment-muted/40'
-                  : isArmed
-                    ? 'border-cyan-400 bg-cyan-500/20 text-cyan-200'
-                    : 'border-ink-border bg-obsidian text-parchment-muted hover:border-cyan-400/60 hover:text-parchment'
-              }`}
-            >
-              <span className="mr-1 font-mono text-[10px] text-cyan-300">[v3]</span>
-              {ab.name}
-            </button>
-          );
-        })}
       </div>
     </section>
   );

@@ -1,9 +1,11 @@
 import { Component, Suspense, lazy, useEffect, useState, type ReactNode } from 'react';
 import { ABILITIES_TABLE } from '../sim/data/v2/abilities';
+import { synthAudio } from './audio/synthAudio';
 import { GridCanvas } from './canvas/GridCanvas';
 import { ActionBar } from './components/ActionBar';
 import { Drawers } from './components/Drawers';
 import { InspectorPane } from './components/InspectorPane';
+import { SettingsModal } from './components/SettingsModal';
 import { StatusBar } from './components/StatusBar';
 import { useWorldEngine } from './useWorldEngine';
 
@@ -55,8 +57,17 @@ export function App() {
     setSelectedTile,
     armedAbilityId,
     setArmedAbilityId,
+    inputBufferRef,
+    queueMoveTo,
+    cancelQueue,
+    beatProgress,
+    speedMultiplier,
+    setSpeedMultiplier,
+    lastEvents,
   } = useWorldEngine();
   const [renderMode, setRenderMode] = useState<'2d' | '3d'>('2d');
+  const [reducedMotion, setReducedMotion] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -75,6 +86,7 @@ export function App() {
       switch (event.key) {
         case 'Escape':
           setArmedAbilityId(null);
+          cancelQueue();
           break;
         case 'w':
         case 'W':
@@ -104,7 +116,8 @@ export function App() {
         case '.':
           event.preventDefault();
           setArmedAbilityId(null);
-          dispatchAction({ type: 'END_TURN' });
+          cancelQueue();
+          dispatchAction({ type: 'WAIT' });
           break;
         case 'f':
         case 'F':
@@ -138,11 +151,14 @@ export function App() {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [dispatchAction, setArmedAbilityId, world.cultivator.knownAbilities, world.entities.slots]);
+  }, [cancelQueue, dispatchAction, setArmedAbilityId, world.cultivator.knownAbilities, world.entities.slots]);
 
   return (
-    <div className="flex min-h-screen flex-col bg-obsidian text-parchment">
-      <StatusBar world={world} />
+    <div
+      className="flex min-h-screen flex-col bg-obsidian text-parchment"
+      onPointerDownCapture={() => synthAudio.unlock()}
+    >
+      <StatusBar world={world} onOpenSettings={() => setShowSettings(true)} />
 
       {offlineSummary && (
         <div className="mx-auto mt-2 w-full max-w-6xl px-3">
@@ -206,6 +222,10 @@ export function App() {
                   onClearArmedAbility={() => setArmedAbilityId(null)}
                   onAction={dispatchAction}
                   onFallback2D={() => setRenderMode('2d')}
+                  beatProgress={beatProgress}
+                  reducedMotion={reducedMotion}
+                  moveQueue={inputBufferRef.current.moveQueue}
+                  onQueueMoveTo={queueMoveTo}
                 />
               </Suspense>
             </Board3DErrorBoundary>
@@ -217,6 +237,11 @@ export function App() {
               onSelectTile={setSelectedTile}
               onClearArmedAbility={() => setArmedAbilityId(null)}
               onAction={dispatchAction}
+              beatProgress={beatProgress}
+              moveQueue={inputBufferRef.current.moveQueue}
+              lastEvents={lastEvents}
+              reducedMotion={reducedMotion}
+              onQueueMoveTo={queueMoveTo}
             />
           )}
           <ActionBar
@@ -224,6 +249,12 @@ export function App() {
             armedAbilityId={armedAbilityId}
             onArmAbility={setArmedAbilityId}
             onAction={dispatchAction}
+            speedMultiplier={speedMultiplier}
+            onChangeSpeed={setSpeedMultiplier}
+            onStopWait={() => {
+              cancelQueue();
+              dispatchAction({ type: 'WAIT' });
+            }}
           />
         </div>
 
@@ -237,6 +268,19 @@ export function App() {
           />
         </div>
       </main>
+
+      {showSettings && (
+        <SettingsModal
+          world={world}
+          reducedMotion={reducedMotion}
+          speedMultiplier={speedMultiplier}
+          onToggleReducedMotion={setReducedMotion}
+          onChangeSpeed={setSpeedMultiplier}
+          onReplaceWorld={replaceWorld}
+          onResetWorld={resetWorld}
+          onClose={() => setShowSettings(false)}
+        />
+      )}
     </div>
   );
 }
