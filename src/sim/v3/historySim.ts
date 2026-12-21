@@ -102,11 +102,12 @@ export function simulateWorldHistory(atlas: MacroAtlas, years = 240): WorldHisto
   }));
 
   for (let i = 0; i < mutableFactions.length; i++) {
-    for (let j = 0; j < mutableFactions.length; j++) {
-      if (i === j) continue;
+    for (let j = i + 1; j < mutableFactions.length; j++) {
       let r: number;
       [rng, r] = nextUint32(rng);
-      mutableFactions[i]!.relations[mutableFactions[j]!.id] = (r % 121) - 60;
+      const rel = (r % 121) - 60;
+      mutableFactions[i]!.relations[mutableFactions[j]!.id] = rel;
+      mutableFactions[j]!.relations[mutableFactions[i]!.id] = rel;
     }
   }
 
@@ -182,7 +183,7 @@ export function simulateWorldHistory(atlas: MacroAtlas, years = 240): WorldHisto
           });
         }
       }
-    } else {
+    } else if (a.status !== 'fallen') {
       // Scholarly or martial ascension
       a.power = Math.min(200, a.power + 3);
       if (chronicle.length < 24 && evt > 88) {
@@ -202,6 +203,7 @@ export function simulateWorldHistory(atlas: MacroAtlas, years = 240): WorldHisto
     for (let j = i + 1; j < mutableFactions.length; j++) {
       const a = mutableFactions[i]!;
       const b = mutableFactions[j]!;
+      if (a.status === 'fallen' || b.status === 'fallen') continue;
       if ((a.relations[b.id] ?? 0) >= 10 || (a.status === 'thriving' && b.status === 'thriving' && tradeRoutes.length < 4)) {
         tradeRoutes.push({
           fromSiteId: a.homeSiteId,

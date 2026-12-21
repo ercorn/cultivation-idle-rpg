@@ -17,10 +17,19 @@ describe('v3 Slice 6 Task 1: deterministic upfront WorldHistory simulator', () =
     expect(h1.chronicle.length).toBeGreaterThanOrEqual(2);
 
     for (const f of h1.factions) {
-      for (const rel of Object.values(f.relations)) {
+      for (const [otherId, rel] of Object.entries(f.relations)) {
         expect(rel).toBeGreaterThanOrEqual(-100);
         expect(rel).toBeLessThanOrEqual(100);
+        const other = h1.factions.find((x) => x.id === otherId);
+        expect(other?.relations[f.id]).toBe(rel);
       }
+    }
+    const fallenSiteIds = new Set(
+      h1.factions.filter((f) => f.status === 'fallen').map((f) => f.homeSiteId),
+    );
+    for (const route of h1.tradeRoutes) {
+      expect(fallenSiteIds.has(route.fromSiteId)).toBe(false);
+      expect(fallenSiteIds.has(route.toSiteId)).toBe(false);
     }
 
     const h2 = simulateWorldHistory(atlas, 240);

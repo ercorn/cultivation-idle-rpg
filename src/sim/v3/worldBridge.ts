@@ -1,4 +1,5 @@
 import type { BiomeId } from '../data/v2/biomes';
+import { normalizeSeed } from '../rng';
 import { simulateWorldHistory, type WorldHistory } from './historySim';
 import { MacroBiome, generateMacroAtlas, type MacroAtlas, type MacroSite } from './macroAtlas';
 import { worldToMacroCell } from './planes';
@@ -7,32 +8,34 @@ const atlasCache = new Map<number, MacroAtlas>();
 const historyCache = new Map<number, WorldHistory>();
 
 /**
- * Pure deterministic cache for upfront-generated Macro World Atlases keyed by worldSeed.
+ * Pure deterministic cache for upfront-generated Macro World Atlases keyed by normalized worldSeed.
  */
 export function getOrBuildMacroAtlas(worldSeed: number): MacroAtlas {
-  const existing = atlasCache.get(worldSeed);
+  const key = normalizeSeed(worldSeed);
+  const existing = atlasCache.get(key);
   if (existing) return existing;
-  const created = generateMacroAtlas(worldSeed);
+  const created = generateMacroAtlas(key);
   if (atlasCache.size > 4) {
     const firstKey = atlasCache.keys().next().value;
     if (firstKey !== undefined) atlasCache.delete(firstKey);
   }
-  atlasCache.set(worldSeed, created);
+  atlasCache.set(key, created);
   return created;
 }
 
 /**
- * Pure deterministic cache for upfront-simulated 240-year WorldHistory keyed by worldSeed.
+ * Pure deterministic cache for upfront-simulated 240-year WorldHistory keyed by normalized worldSeed.
  */
 export function getOrBuildWorldHistory(worldSeed: number): WorldHistory {
-  const existing = historyCache.get(worldSeed);
+  const key = normalizeSeed(worldSeed);
+  const existing = historyCache.get(key);
   if (existing) return existing;
-  const created = simulateWorldHistory(getOrBuildMacroAtlas(worldSeed), 240);
+  const created = simulateWorldHistory(getOrBuildMacroAtlas(key), 240);
   if (historyCache.size > 4) {
     const firstKey = historyCache.keys().next().value;
     if (firstKey !== undefined) historyCache.delete(firstKey);
   }
-  historyCache.set(worldSeed, created);
+  historyCache.set(key, created);
   return created;
 }
 
