@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useState } from 'react';
+import { Component, Suspense, lazy, useEffect, useState, type ReactNode } from 'react';
 import { ABILITIES_TABLE } from '../sim/data/v2/abilities';
 import { GridCanvas } from './canvas/GridCanvas';
 import { ActionBar } from './components/ActionBar';
@@ -10,6 +10,38 @@ import { useWorldEngine } from './useWorldEngine';
 const GridCanvas3D = lazy(() =>
   import('./canvas/GridCanvas3D').then((m) => ({ default: m.GridCanvas3D })),
 );
+
+class Board3DErrorBoundary extends Component<
+  { onFallback2D: () => void; children: ReactNode },
+  { hasError: boolean }
+> {
+  state = { hasError: false };
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="flex flex-col items-center justify-center gap-2 rounded border border-ink-border bg-obsidian p-6 text-center text-xs text-parchment-muted">
+          <p>Failed to load 3D diorama module.</p>
+          <button
+            type="button"
+            onClick={() => {
+              this.setState({ hasError: false });
+              this.props.onFallback2D();
+            }}
+            className="rounded border border-gold/50 px-3 py-1 text-gold hover:bg-gold/10"
+          >
+            Switch back to 2.5D
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 export function App() {
   const {
@@ -158,23 +190,25 @@ export function App() {
             </button>
           </div>
           {renderMode === '3d' ? (
-            <Suspense
-              fallback={
-                <div className="flex h-64 items-center justify-center rounded border border-ink-border bg-obsidian text-xs text-parchment-muted">
-                  Loading 3D diorama...
-                </div>
-              }
-            >
-              <GridCanvas3D
-                world={world}
-                selectedTile={selectedTile}
-                armedAbilityId={armedAbilityId}
-                onSelectTile={setSelectedTile}
-                onClearArmedAbility={() => setArmedAbilityId(null)}
-                onAction={dispatchAction}
-                onFallback2D={() => setRenderMode('2d')}
-              />
-            </Suspense>
+            <Board3DErrorBoundary onFallback2D={() => setRenderMode('2d')}>
+              <Suspense
+                fallback={
+                  <div className="flex h-64 items-center justify-center rounded border border-ink-border bg-obsidian text-xs text-parchment-muted">
+                    Loading 3D diorama...
+                  </div>
+                }
+              >
+                <GridCanvas3D
+                  world={world}
+                  selectedTile={selectedTile}
+                  armedAbilityId={armedAbilityId}
+                  onSelectTile={setSelectedTile}
+                  onClearArmedAbility={() => setArmedAbilityId(null)}
+                  onAction={dispatchAction}
+                  onFallback2D={() => setRenderMode('2d')}
+                />
+              </Suspense>
+            </Board3DErrorBoundary>
           ) : (
             <GridCanvas
               world={world}

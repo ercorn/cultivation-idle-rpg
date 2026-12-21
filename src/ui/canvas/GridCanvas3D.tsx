@@ -68,8 +68,16 @@ export function GridCanvas3D({
   const worldRef = useRef(world);
   const selectedRef = useRef(selectedTile);
   const armedRef = useRef(armedAbilityId);
+  const staticDirtyRef = useRef(true);
   const [webglError, setWebglError] = useState(false);
 
+  if (
+    worldRef.current !== world ||
+    selectedRef.current !== selectedTile ||
+    armedRef.current !== armedAbilityId
+  ) {
+    staticDirtyRef.current = true;
+  }
   worldRef.current = world;
   selectedRef.current = selectedTile;
   armedRef.current = armedAbilityId;
@@ -167,7 +175,7 @@ export function GridCanvas3D({
     const crystalMesh = new THREE.InstancedMesh(crystalGeo, crystalMat, MAX_TILES);
     const surfaceMesh = new THREE.InstancedMesh(surfaceGeo, surfaceMat, MAX_TILES);
     const unitMesh = new THREE.InstancedMesh(unitGeo, unitMat, MAX_ENTITIES);
-    const npcMesh = new THREE.InstancedMesh(npcGeo, npcMat, 32);
+    const npcMesh = new THREE.InstancedMesh(npcGeo, npcMat, MAX_TILES);
     const highlightMesh = new THREE.InstancedMesh(highlightGeo, highlightMat, MAX_TILES);
     tileMeshRef.current = tileMesh;
 
@@ -175,6 +183,8 @@ export function GridCanvas3D({
 
     const dummy = new THREE.Object3D();
     const tmpColor = new THREE.Color();
+    const crystalSpots: Array<{ gx: number; gz: number; topY: number; wx: number; wy: number }> = [];
+    staticDirtyRef.current = true;
     let rafId = 0;
 
     const handleContextLost = (event: Event) => {
@@ -198,97 +208,105 @@ export function GridCanvas3D({
       const pPos = worldToChunk(player.wx, player.wy);
       const pElev = w.chunks.get(chunkKey(pPos.cx, pPos.cy, w.currentPlane))?.elevation[pPos.idx] ?? 0;
 
-      let tileCount = 0;
-      let treeCount = 0;
-      let crystalCount = 0;
-      let surfaceCount = 0;
-      let highlightCount = 0;
-      const coords = tileCoordsRef.current;
+      if (staticDirtyRef.current) {
+        let tileCount = 0;
+        let treeCount = 0;
+        let surfaceCount = 0;
+        let highlightCount = 0;
+        crystalSpots.length = 0;
+        const coords = tileCoordsRef.current;
 
-      for (let row = 0; row < VIEW_ROWS; row++) {
-        const wy = originWy + row;
-        const gz = row - Math.floor(VIEW_ROWS / 2);
-        for (let col = 0; col < VIEW_COLS; col++) {
-          const wx = originWx + col;
-          const gx = col - Math.floor(VIEW_COLS / 2);
-          const pos = worldToChunk(wx, wy);
-          const chunk = w.chunks.get(chunkKey(pos.cx, pos.cy, w.currentPlane));
-          const vis = chunk?.visibility[pos.idx] ?? 0;
-          if (!chunk || vis === 0) continue;
+        for (let row = 0; row < VIEW_ROWS; row++) {
+          const wy = originWy + row;
+          const gz = row - Math.floor(VIEW_ROWS / 2);
+          for (let col = 0; col < VIEW_COLS; col++) {
+            const wx = originWx + col;
+            const gx = col - Math.floor(VIEW_COLS / 2);
+            const pos = worldToChunk(wx, wy);
+            const chunk = w.chunks.get(chunkKey(pos.cx, pos.cy, w.currentPlane));
+            const vis = chunk?.visibility[pos.idx] ?? 0;
+            if (!chunk || vis === 0) continue;
 
-          const terrainId = chunk.terrain[pos.idx] ?? TerrainId.Grass;
-          const elev = chunk.elevation[pos.idx] ?? 0;
-          const colHeight = Math.max(0.28, 0.55 + elev * 0.22);
-          const topY = colHeight - 0.5;
+            const terrainId = chunk.terrain[pos.idx] ?? TerrainId.Grass;
+            const elev = chunk.elevation[pos.idx] ?? 0;
+            const colHeight = Math.max(0.28, 0.55 + elev * 0.22);
+            const topY = colHeight - 0.5;
 
-          dummy.position.set(gx, topY - colHeight / 2, gz);
-          dummy.scale.set(1, colHeight, 1);
-          dummy.rotation.set(0, 0, 0);
-          dummy.updateMatrix();
-          tileMesh.setMatrixAt(tileCount, dummy.matrix);
-          tmpColor.setHex(TERRAIN_HEX[terrainId] ?? 0x264434);
-          if (vis === 1) tmpColor.multiplyScalar(0.45);
-          tileMesh.setColorAt(tileCount, tmpColor);
-          coords[tileCount] = { wx, wy };
-          tileCount++;
-
-          if (terrainId === TerrainId.Tree) {
-            dummy.position.set(gx, topY + 0.52, gz);
-            dummy.scale.set(1, 1, 1);
-            dummy.updateMatrix();
-            treeMesh.setMatrixAt(treeCount++, dummy.matrix);
-          } else if (terrainId === TerrainId.SpiritVein || terrainId === TerrainId.Altar) {
-            dummy.position.set(gx, topY + 0.36 + Math.sin(tSec * 2.4 + wx + wy) * 0.05, gz);
-            dummy.scale.set(1, 1.35, 1);
-            dummy.rotation.set(0, tSec * 0.9 + wx, 0);
-            dummy.updateMatrix();
-            crystalMesh.setMatrixAt(crystalCount++, dummy.matrix);
-          }
-
-          const surf = chunk.surface[pos.idx] ?? SurfaceId.None;
-          if (surf !== SurfaceId.None) {
-            dummy.position.set(gx, topY + 0.02, gz);
-            dummy.scale.set(1, 1, 1);
+            dummy.position.set(gx, topY - colHeight / 2, gz);
+            dummy.scale.set(1, colHeight, 1);
             dummy.rotation.set(0, 0, 0);
             dummy.updateMatrix();
-            surfaceMesh.setMatrixAt(surfaceCount, dummy.matrix);
-            tmpColor.setHex(SURFACE_HEX[surf] ?? 0x94a3b8);
-            surfaceMesh.setColorAt(surfaceCount, tmpColor);
-            surfaceCount++;
-          }
+            tileMesh.setMatrixAt(tileCount, dummy.matrix);
+            tmpColor.setHex(TERRAIN_HEX[terrainId] ?? 0x264434);
+            if (vis === 1) tmpColor.multiplyScalar(0.45);
+            tileMesh.setColorAt(tileCount, tmpColor);
+            coords[tileCount] = { wx, wy };
+            tileCount++;
 
-          const isSelected = selectedRef.current?.wx === wx && selectedRef.current?.wy === wy;
-          const inRange =
-            armedRange !== undefined &&
-            Math.max(Math.abs(wx - player.wx), Math.abs(wy - player.wy)) <=
-              armedRange + (!armedV3 && pElev > elev ? 1 : 0);
-          if (isSelected || inRange) {
-            dummy.position.set(gx, topY + 0.04, gz);
-            dummy.scale.set(1, 1, 1);
-            dummy.rotation.set(0, 0, 0);
-            dummy.updateMatrix();
-            highlightMesh.setMatrixAt(highlightCount, dummy.matrix);
-            tmpColor.setHex(isSelected ? 0xe6dfd3 : armedV3 ? 0x22d3ee : 0xd4a853);
-            highlightMesh.setColorAt(highlightCount, tmpColor);
-            highlightCount++;
+            if (terrainId === TerrainId.Tree) {
+              dummy.position.set(gx, topY + 0.52, gz);
+              dummy.scale.set(1, 1, 1);
+              dummy.updateMatrix();
+              treeMesh.setMatrixAt(treeCount++, dummy.matrix);
+            } else if (terrainId === TerrainId.SpiritVein || terrainId === TerrainId.Altar) {
+              crystalSpots.push({ gx, gz, topY, wx, wy });
+            }
+
+            const surf = chunk.surface[pos.idx] ?? SurfaceId.None;
+            if (surf !== SurfaceId.None) {
+              dummy.position.set(gx, topY + 0.02, gz);
+              dummy.scale.set(1, 1, 1);
+              dummy.rotation.set(0, 0, 0);
+              dummy.updateMatrix();
+              surfaceMesh.setMatrixAt(surfaceCount, dummy.matrix);
+              tmpColor.setHex(SURFACE_HEX[surf] ?? 0x94a3b8);
+              surfaceMesh.setColorAt(surfaceCount, tmpColor);
+              surfaceCount++;
+            }
+
+            const isSelected = selectedRef.current?.wx === wx && selectedRef.current?.wy === wy;
+            const inRange =
+              armedRange !== undefined &&
+              Math.max(Math.abs(wx - player.wx), Math.abs(wy - player.wy)) <=
+                armedRange + (!armedV3 && pElev > elev ? 1 : 0);
+            if (isSelected || inRange) {
+              dummy.position.set(gx, topY + 0.04, gz);
+              dummy.scale.set(1, 1, 1);
+              dummy.rotation.set(0, 0, 0);
+              dummy.updateMatrix();
+              highlightMesh.setMatrixAt(highlightCount, dummy.matrix);
+              tmpColor.setHex(isSelected ? 0xe6dfd3 : armedV3 ? 0x22d3ee : 0xd4a853);
+              highlightMesh.setColorAt(highlightCount, tmpColor);
+              highlightCount++;
+            }
           }
         }
+
+        tileMesh.count = tileCount;
+        coords.length = tileCount;
+        treeMesh.count = treeCount;
+        surfaceMesh.count = surfaceCount;
+        highlightMesh.count = highlightCount;
+        tileMesh.instanceMatrix.needsUpdate = true;
+        if (tileMesh.instanceColor) tileMesh.instanceColor.needsUpdate = true;
+        treeMesh.instanceMatrix.needsUpdate = true;
+        surfaceMesh.instanceMatrix.needsUpdate = true;
+        if (surfaceMesh.instanceColor) surfaceMesh.instanceColor.needsUpdate = true;
+        highlightMesh.instanceMatrix.needsUpdate = true;
+        if (highlightMesh.instanceColor) highlightMesh.instanceColor.needsUpdate = true;
+        staticDirtyRef.current = false;
       }
 
-      tileMesh.count = tileCount;
-      coords.length = tileCount;
-      treeMesh.count = treeCount;
-      crystalMesh.count = crystalCount;
-      surfaceMesh.count = surfaceCount;
-      highlightMesh.count = highlightCount;
-      tileMesh.instanceMatrix.needsUpdate = true;
-      if (tileMesh.instanceColor) tileMesh.instanceColor.needsUpdate = true;
-      treeMesh.instanceMatrix.needsUpdate = true;
+      for (let i = 0; i < crystalSpots.length; i++) {
+        const spot = crystalSpots[i]!;
+        dummy.position.set(spot.gx, spot.topY + 0.36 + Math.sin(tSec * 2.4 + spot.wx + spot.wy) * 0.05, spot.gz);
+        dummy.scale.set(1, 1.35, 1);
+        dummy.rotation.set(0, tSec * 0.9 + spot.wx, 0);
+        dummy.updateMatrix();
+        crystalMesh.setMatrixAt(i, dummy.matrix);
+      }
+      crystalMesh.count = crystalSpots.length;
       crystalMesh.instanceMatrix.needsUpdate = true;
-      surfaceMesh.instanceMatrix.needsUpdate = true;
-      if (surfaceMesh.instanceColor) surfaceMesh.instanceColor.needsUpdate = true;
-      highlightMesh.instanceMatrix.needsUpdate = true;
-      if (highlightMesh.instanceColor) highlightMesh.instanceColor.needsUpdate = true;
 
       let unitCount = 0;
       for (let i = 0; i < MAX_ENTITIES; i++) {
@@ -322,7 +340,7 @@ export function GridCanvas3D({
 
       let npcCount = 0;
       if (w.currentPlane === 0) {
-        for (let i = 0; i < w.notableNpcs.length && npcCount < 32; i++) {
+        for (let i = 0; i < w.notableNpcs.length && npcCount < MAX_TILES; i++) {
           const npc = w.notableNpcs[i]!;
           const nc = getNotableNpcBoardCoord(npc, i);
           const col = nc.wx - originWx;
@@ -384,6 +402,7 @@ export function GridCanvas3D({
       }
       tileMeshRef.current = null;
       tileCoordsRef.current = [];
+      crystalSpots.length = 0;
       rendererRef.current = null;
       cameraRef.current = null;
     };
