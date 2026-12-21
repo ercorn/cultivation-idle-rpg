@@ -2,6 +2,7 @@ import type { BiomeId } from '../data/v2/biomes';
 import { CHUNK_TILES, generateChunk, type WorldChunk } from '../world/chunk';
 import { computeVisibility } from '../world/los';
 import { validateWorldState } from './invariants';
+import { deriveVeteranDiscoveryFlags } from './discovery';
 import { CURRENT_V2_VERSION, createInitialWorldState, type WorldState } from './state';
 import { MAX_ACTIVE_ARCS } from '../v3/arcs';
 import { MAX_LEGACY_ARCHIVE } from '../v3/legacy';
@@ -146,9 +147,18 @@ export function migrateWorldState(raw: unknown): WorldState {
   const candidate: WorldState = {
     ...base,
     ...rest,
+    worldMinutes: rest.worldMinutes === undefined ? 0 : rest.worldMinutes,
     cultivator: {
       ...base.cultivator,
       ...rawCult,
+      startingAgeYears:
+        rawCult.startingAgeYears === undefined
+          ? typeof rawCult.ageYears === 'number'
+            ? rawCult.ageYears
+            : base.cultivator.ageYears
+          : rawCult.startingAgeYears,
+      birthWorldMinutes:
+        rawCult.birthWorldMinutes === undefined ? 0 : rawCult.birthWorldMinutes,
       activePaths: safeActivePaths,
       pathStages: safePathStages,
       foundationGrade:
@@ -277,6 +287,10 @@ export function migrateWorldState(raw: unknown): WorldState {
       return parsed.length > 0 ? parsed : base.notableNpcs;
     })(),
   };
+
+  if (raw.discoveryFlags === undefined) {
+    candidate.discoveryFlags = deriveVeteranDiscoveryFlags(candidate);
+  }
 
   validateWorldState(candidate);
   const p = candidate.entities.slots[0];

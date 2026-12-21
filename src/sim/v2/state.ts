@@ -18,12 +18,14 @@ import { seedInitialNotableNpcs, type NotableNpc } from '../v3/npcs';
 import type { FoundationGrade } from '../v3/hooks';
 import type { LegacyRecord } from '../v3/legacy';
 import type { PlaneId } from '../v3/planes';
+import type { DiscoveryFlagId } from './discovery';
 
 export const CURRENT_V2_VERSION = 2;
 export const MAX_CHRONICLE_ENTRIES = 100;
 
 export interface ChronicleEntry {
   tick: number;
+  worldMinutes?: number;
   kind: 'info' | 'combat' | 'discovery' | 'weather' | 'warning';
   message: string;
   wx?: number;
@@ -35,6 +37,11 @@ export interface WorldState {
   worldSeed: number;
   rngState: number;
   worldTick: number;
+  worldMinutes?: number;
+  worldBundleId?: string;
+  discoveryFlags?: Partial<Record<DiscoveryFlagId, number>>;
+  gravelyInjuredUntilMin?: number;
+  seclusionStreak?: number;
   lastSavedAtMs: number;
   turnEconomy: {
     movePoints: number;
@@ -50,6 +57,8 @@ export interface WorldState {
   };
   cultivator: {
     ageYears: number;
+    startingAgeYears?: number;
+    birthWorldMinutes?: number;
     lifespanYears: number;
     realmIndex: number;
     comprehension: number;

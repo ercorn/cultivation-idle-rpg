@@ -17,6 +17,40 @@ export function validateWorldState(state: WorldState): void {
   assertFiniteNonNegative(state.worldTick, 'worldTick');
   assertFiniteNonNegative(state.lastSavedAtMs, 'lastSavedAtMs');
 
+  // Additive v4 clock, discovery & recovery fields
+  const worldMinutes = state.worldMinutes ?? 0;
+  if (state.worldMinutes !== undefined) {
+    assertFiniteNonNegative(state.worldMinutes, 'worldMinutes');
+  }
+  if (state.gravelyInjuredUntilMin !== undefined) {
+    assertFiniteNonNegative(state.gravelyInjuredUntilMin, 'gravelyInjuredUntilMin');
+  }
+  if (state.seclusionStreak !== undefined) {
+    assertSim(
+      Number.isInteger(state.seclusionStreak) && state.seclusionStreak >= 0,
+      'seclusionStreak must be integer >= 0',
+    );
+  }
+  if (state.worldBundleId !== undefined) {
+    assertSim(
+      typeof state.worldBundleId === 'string' && state.worldBundleId.trim().length > 0,
+      'worldBundleId must be a non-empty string',
+    );
+  }
+  if (state.discoveryFlags !== undefined) {
+    assertSim(
+      typeof state.discoveryFlags === 'object' &&
+        state.discoveryFlags !== null &&
+        !Array.isArray(state.discoveryFlags),
+      'discoveryFlags must be a plain record',
+    );
+    for (const [flagId, unlockedAt] of Object.entries(state.discoveryFlags)) {
+      if (unlockedAt !== undefined) {
+        assertFiniteNonNegative(unlockedAt, `discoveryFlags.${flagId}`);
+      }
+    }
+  }
+
   // Turn economy
   assertFiniteNonNegative(state.turnEconomy.movePoints, 'turnEconomy.movePoints');
   assertSim(
@@ -38,6 +72,18 @@ export function validateWorldState(state: WorldState): void {
   // Cultivator
   const c = state.cultivator;
   assertFiniteNonNegative(c.ageYears, 'ageYears');
+  if (c.startingAgeYears !== undefined) {
+    assertSim(
+      Number.isFinite(c.startingAgeYears) && c.startingAgeYears > 0,
+      'startingAgeYears must be finite > 0',
+    );
+  }
+  if (c.birthWorldMinutes !== undefined) {
+    assertSim(
+      Number.isFinite(c.birthWorldMinutes) && c.birthWorldMinutes <= worldMinutes,
+      'birthWorldMinutes must be finite <= worldMinutes',
+    );
+  }
   assertSim(Number.isFinite(c.lifespanYears) && c.lifespanYears > 0, 'lifespanYears must be > 0');
   assertSim(c.ageYears <= c.lifespanYears + 1e-6, 'ageYears cannot exceed lifespanYears');
   assertSim(
