@@ -1,0 +1,1116 @@
+[
+  {
+    "id": "demon_sealing_pulse",
+    "name": "Demon Sealing Pulse",
+    "description": "Originalized orthodox qi technique.",
+    "minTier": 1.0,
+    "tags": [
+      "qi",
+      "formation"
+    ],
+    "pathId": "orthodox_qi",
+    "slot": "action",
+    "targeting": {
+      "shape": "single",
+      "range": 3,
+      "requiresLoS": true
+    },
+    "costs": {
+      "qi": 8,
+      "stamina": 4
+    },
+    "ops": [
+      {
+        "op": "DAMAGE",
+        "amount": 12,
+        "element": "qi"
+      },
+      {
+        "op": "SEAL_OR_STEAL",
+        "mode": "seal",
+        "turns": 2
+      }
+    ]
+  },
+  {
+    "id": "karma_tether_slash",
+    "name": "Karma Tether Slash",
+    "description": "Originalized orthodox qi technique.",
+    "minTier": 2.0,
+    "tags": [
+      "qi"
+    ],
+    "pathId": "orthodox_qi",
+    "slot": "action",
+    "targeting": {
+      "shape": "single",
+      "range": 3,
+      "requiresLoS": true
+    },
+    "costs": {
+      "qi": 10,
+      "stamina": 5
+    },
+    "ops": [
+      {
+        "op": "DAMAGE",
+        "amount": 18,
+        "element": "soul",
+        "scaleAttr": "atk"
+      }
+    ]
+  },
+  {
+    "id": "crimson_hearth_flame",
+    "name": "Crimson Hearth Flame",
+    "description": "Originalized orthodox qi technique.",
+    "minTier": 1.5,
+    "tags": [
+      "qi",
+      "alchemy"
+    ],
+    "pathId": "orthodox_qi",
+    "slot": "action",
+    "targeting": {
+      "shape": "ring",
+      "range": 3,
+      "requiresLoS": true
+    },
+    "costs": {
+      "qi": 9,
+      "stamina": 4
+    },
+    "ops": [
+      {
+        "op": "SPAWN_SURFACE",
+        "surface": 1,
+        "ttl": 4,
+        "radius": 1
+      },
+      {
+        "op": "DAMAGE",
+        "amount": 10,
+        "element": "qi"
+      }
+    ]
+  },
+  {
+    "id": "verdant_breath_mend",
+    "name": "Verdant Breath Mend",
+    "description": "Originalized orthodox qi technique.",
+    "minTier": 0.0,
+    "tags": [
+      "qi",
+      "alchemy"
+    ],
+    "pathId": "orthodox_qi",
+    "slot": "swift",
+    "targeting": {
+      "shape": "self",
+      "range": 0,
+      "requiresLoS": false
+    },
+    "costs": {
+      "qi": 6,
+      "stamina": 2
+    },
+    "ops": [
+      {
+        "op": "HEAL_OR_RESOURCE",
+        "resource": "hp",
+        "amount": 14
+      }
+    ]
+  },
+  {
+    "id": "thunder_purge_arc",
+    "name": "Thunder Purge Arc",
+    "description": "Originalized orthodox qi technique.",
+    "minTier": 3.0,
+    "tags": [
+      "qi"
+    ],
+    "pathId": "orthodox_qi",
+    "slot": "action",
+    "targeting": {
+      "shape": "line",
+      "range": 4,
+      "requiresLoS": true
+    },
+    "costs": {
+      "qi": 14,
+      "stamina": 6
+    },
+    "ops": [
+      {
+        "op": "SPAWN_SURFACE",
+        "surface": 5,
+        "ttl": 2,
+        "radius": 1
+      },
+      {
+        "op": "DAMAGE",
+        "amount": 24,
+        "element": "qi"
+      }
+    ]
+  },
+  {
+    "id": "cloud_needle_volley",
+    "name": "Cloud Needle Volley",
+    "description": "Originalized orthodox qi technique.",
+    "minTier": 0.5,
+    "tags": [
+      "qi"
+    ],
+    "pathId": "orthodox_qi",
+    "slot": "action",
+    "targeting": {
+      "shape": "single",
+      "range": 4,
+      "requiresLoS": true
+    },
+    "costs": {
+      "qi": 5,
+      "stamina": 3
+    },
+    "ops": [
+      {
+        "op": "DAMAGE",
+        "amount": 9,
+        "element": "qi",
+        "scaleAttr": "atk"
+      }
+    ]
+  },
+  {
+    "id": "ridge_shaking_bash",
+    "name": "Ridge Shaking Bash",
+    "description": "Originalized body tempering technique.",
+    "minTier": 0.5,
+    "tags": [
+      "flesh"
+    ],
+    "pathId": "body_tempering",
+    "slot": "action",
+    "targeting": {
+      "shape": "single",
+      "range": 1,
+      "requiresLoS": true
+    },
+    "costs": {
+      "stamina": 9
+    },
+    "ops": [
+      {
+        "op": "DAMAGE",
+        "amount": 15,
+        "element": "physical",
+        "scaleAttr": "atk"
+      },
+      {
+        "op": "DISPLACE",
+        "mode": "knockback",
+        "distance": 2
+      }
+    ]
+  },
+  {
+    "id": "iron_skin_brace",
+    "name": "Iron Skin Brace",
+    "description": "Originalized body tempering technique.",
+    "minTier": 0.0,
+    "tags": [
+      "flesh"
+    ],
+    "pathId": "body_tempering",
+    "slot": "swift",
+    "targeting": {
+      "shape": "self",
+      "range": 0,
+      "requiresLoS": false
+    },
+    "costs": {
+      "stamina": 5
+    },
+    "ops": [
+      {
+        "op": "CLEANSE_STATUS",
+        "bit": 32
+      },
+      {
+        "op": "HEAL_OR_RESOURCE",
+        "resource": "hp",
+        "amount": 8
+      }
+    ]
+  },
+  {
+    "id": "bronze_pillar_slam",
+    "name": "Bronze Pillar Slam",
+    "description": "Originalized body tempering technique.",
+    "minTier": 2.0,
+    "tags": [
+      "flesh",
+      "totem"
+    ],
+    "pathId": "body_tempering",
+    "slot": "action",
+    "targeting": {
+      "shape": "ring",
+      "range": 1,
+      "requiresLoS": true
+    },
+    "costs": {
+      "stamina": 12
+    },
+    "ops": [
+      {
+        "op": "DAMAGE",
+        "amount": 22,
+        "element": "physical",
+        "scaleAttr": "atk"
+      },
+      {
+        "op": "SELF_BACKLASH",
+        "hpCost": 5
+      }
+    ]
+  },
+  {
+    "id": "marrow_surge_drive",
+    "name": "Marrow Surge Drive",
+    "description": "Originalized body tempering technique.",
+    "minTier": 3.0,
+    "tags": [
+      "flesh"
+    ],
+    "pathId": "body_tempering",
+    "slot": "action",
+    "targeting": {
+      "shape": "single",
+      "range": 1,
+      "requiresLoS": true
+    },
+    "costs": {
+      "stamina": 14
+    },
+    "ops": [
+      {
+        "op": "DAMAGE",
+        "amount": 28,
+        "element": "physical",
+        "scaleAttr": "atk"
+      },
+      {
+        "op": "APPLY_STATUS",
+        "status": "Wounded",
+        "bit": 32
+      },
+      {
+        "op": "SELF_BACKLASH",
+        "hpCost": 8
+      }
+    ]
+  },
+  {
+    "id": "undying_pulse_roar",
+    "name": "Undying Pulse Roar",
+    "description": "Originalized body tempering technique.",
+    "minTier": 2.5,
+    "tags": [
+      "flesh",
+      "totem"
+    ],
+    "pathId": "body_tempering",
+    "slot": "action",
+    "targeting": {
+      "shape": "ring",
+      "range": 3,
+      "requiresLoS": true
+    },
+    "costs": {
+      "stamina": 11
+    },
+    "ops": [
+      {
+        "op": "AURA_SUPPRESS",
+        "radius": 3,
+        "tierAdvantageRequired": 0
+      }
+    ]
+  },
+  {
+    "id": "spirit_sight_probe",
+    "name": "Spirit Sight Probe",
+    "description": "Originalized pathway sequence technique.",
+    "minTier": 0.0,
+    "tags": [
+      "eldritch"
+    ],
+    "pathId": "pathway_sequence",
+    "slot": "swift",
+    "targeting": {
+      "shape": "single",
+      "range": 5,
+      "requiresLoS": true
+    },
+    "costs": {
+      "qi": 4,
+      "stamina": 2
+    },
+    "ops": [
+      {
+        "op": "APPLY_STATUS",
+        "status": "Obscured",
+        "bit": 16
+      }
+    ]
+  },
+  {
+    "id": "mirrored_hunger_grasp",
+    "name": "Mirrored Hunger Grasp",
+    "description": "Originalized pathway sequence technique.",
+    "minTier": 2.0,
+    "tags": [
+      "eldritch"
+    ],
+    "pathId": "pathway_sequence",
+    "slot": "action",
+    "targeting": {
+      "shape": "single",
+      "range": 2,
+      "requiresLoS": true
+    },
+    "costs": {
+      "qi": 10,
+      "stamina": 5
+    },
+    "ops": [
+      {
+        "op": "DAMAGE",
+        "amount": 16,
+        "element": "soul"
+      },
+      {
+        "op": "SEAL_OR_STEAL",
+        "mode": "steal",
+        "turns": 2
+      },
+      {
+        "op": "SELF_BACKLASH",
+        "instabilityDelta": 6
+      }
+    ]
+  },
+  {
+    "id": "paper_decoy_shift",
+    "name": "Paper Decoy Shift",
+    "description": "Originalized pathway sequence technique.",
+    "minTier": 1.0,
+    "tags": [
+      "eldritch"
+    ],
+    "pathId": "pathway_sequence",
+    "slot": "swift",
+    "targeting": {
+      "shape": "single",
+      "range": 3,
+      "requiresLoS": true
+    },
+    "costs": {
+      "qi": 7,
+      "stamina": 3
+    },
+    "ops": [
+      {
+        "op": "DISPLACE",
+        "mode": "blink",
+        "distance": 3
+      }
+    ]
+  },
+  {
+    "id": "pale_lantern_murmur",
+    "name": "Pale Lantern Murmur",
+    "description": "Originalized pathway sequence technique.",
+    "minTier": 1.5,
+    "tags": [
+      "eldritch"
+    ],
+    "pathId": "pathway_sequence",
+    "slot": "action",
+    "targeting": {
+      "shape": "ring",
+      "range": 4,
+      "requiresLoS": true
+    },
+    "costs": {
+      "qi": 9,
+      "stamina": 4
+    },
+    "ops": [
+      {
+        "op": "DAMAGE",
+        "amount": 14,
+        "element": "mental"
+      },
+      {
+        "op": "SELF_BACKLASH",
+        "instabilityDelta": 5
+      }
+    ]
+  },
+  {
+    "id": "unshadowed_ray",
+    "name": "Unshadowed Ray",
+    "description": "Originalized pathway sequence technique.",
+    "minTier": 3.0,
+    "tags": [
+      "eldritch"
+    ],
+    "pathId": "pathway_sequence",
+    "slot": "action",
+    "targeting": {
+      "shape": "line",
+      "range": 5,
+      "requiresLoS": true
+    },
+    "costs": {
+      "qi": 14,
+      "stamina": 6
+    },
+    "ops": [
+      {
+        "op": "DAMAGE",
+        "amount": 25,
+        "element": "soul"
+      },
+      {
+        "op": "CLEANSE_STATUS",
+        "bit": 16
+      }
+    ]
+  },
+  {
+    "id": "cross_blade_sigil",
+    "name": "Cross Blade Sigil",
+    "description": "Originalized bloodline warlock technique.",
+    "minTier": 0.5,
+    "tags": [
+      "bloodline"
+    ],
+    "pathId": "bloodline_warlock",
+    "slot": "action",
+    "targeting": {
+      "shape": "single",
+      "range": 3,
+      "requiresLoS": true
+    },
+    "costs": {
+      "qi": 6,
+      "stamina": 4
+    },
+    "ops": [
+      {
+        "op": "DAMAGE",
+        "amount": 13,
+        "element": "qi",
+        "scaleAttr": "atk"
+      }
+    ]
+  },
+  {
+    "id": "scarlet_gaze_hex",
+    "name": "Scarlet Gaze Hex",
+    "description": "Originalized bloodline warlock technique.",
+    "minTier": 2.0,
+    "tags": [
+      "bloodline",
+      "eldritch"
+    ],
+    "pathId": "bloodline_warlock",
+    "slot": "action",
+    "targeting": {
+      "shape": "single",
+      "range": 4,
+      "requiresLoS": true
+    },
+    "costs": {
+      "qi": 11,
+      "stamina": 5
+    },
+    "ops": [
+      {
+        "op": "DAMAGE",
+        "amount": 17,
+        "element": "mental"
+      },
+      {
+        "op": "APPLY_STATUS",
+        "status": "Chilled",
+        "bit": 8
+      },
+      {
+        "op": "SELF_BACKLASH",
+        "instabilityDelta": 5
+      }
+    ]
+  },
+  {
+    "id": "venom_mist_vial",
+    "name": "Venom Mist Vial",
+    "description": "Originalized bloodline warlock technique.",
+    "minTier": 1.0,
+    "tags": [
+      "bloodline",
+      "alchemy"
+    ],
+    "pathId": "bloodline_warlock",
+    "slot": "action",
+    "targeting": {
+      "shape": "ring",
+      "range": 3,
+      "requiresLoS": true
+    },
+    "costs": {
+      "stamina": 6
+    },
+    "ops": [
+      {
+        "op": "SPAWN_SURFACE",
+        "surface": 2,
+        "ttl": 5,
+        "radius": 1
+      }
+    ]
+  },
+  {
+    "id": "serpent_scale_shed",
+    "name": "Serpent Scale Shed",
+    "description": "Originalized bloodline warlock technique.",
+    "minTier": 1.5,
+    "tags": [
+      "bloodline"
+    ],
+    "pathId": "bloodline_warlock",
+    "slot": "swift",
+    "targeting": {
+      "shape": "self",
+      "range": 0,
+      "requiresLoS": false
+    },
+    "costs": {
+      "stamina": 6
+    },
+    "ops": [
+      {
+        "op": "CLEANSE_STATUS",
+        "bit": 1
+      },
+      {
+        "op": "HEAL_OR_RESOURCE",
+        "resource": "hp",
+        "amount": 10
+      }
+    ]
+  },
+  {
+    "id": "bloodline_catalyst_surge",
+    "name": "Bloodline Catalyst Surge",
+    "description": "Originalized bloodline warlock technique.",
+    "minTier": 3.0,
+    "tags": [
+      "bloodline",
+      "alchemy"
+    ],
+    "pathId": "bloodline_warlock",
+    "slot": "action",
+    "targeting": {
+      "shape": "single",
+      "range": 2,
+      "requiresLoS": true
+    },
+    "costs": {
+      "qi": 12,
+      "stamina": 8
+    },
+    "ops": [
+      {
+        "op": "DAMAGE",
+        "amount": 26,
+        "element": "physical",
+        "scaleAttr": "atk"
+      },
+      {
+        "op": "SELF_BACKLASH",
+        "hpCost": 6
+      }
+    ]
+  },
+  {
+    "id": "axiom_edge",
+    "name": "Axiom Edge",
+    "description": "Originalized arcane cognitive technique.",
+    "minTier": 1.0,
+    "tags": [
+      "arcane",
+      "formation"
+    ],
+    "pathId": "arcane_cognitive",
+    "slot": "action",
+    "targeting": {
+      "shape": "single",
+      "range": 4,
+      "requiresLoS": true
+    },
+    "costs": {
+      "qi": 8,
+      "stamina": 3
+    },
+    "ops": [
+      {
+        "op": "DAMAGE",
+        "amount": 16,
+        "element": "mental"
+      },
+      {
+        "op": "SEAL_OR_STEAL",
+        "mode": "seal",
+        "turns": 1
+      }
+    ]
+  },
+  {
+    "id": "solar_corona_ring",
+    "name": "Solar Corona Ring",
+    "description": "Originalized arcane cognitive technique.",
+    "minTier": 2.0,
+    "tags": [
+      "arcane"
+    ],
+    "pathId": "arcane_cognitive",
+    "slot": "action",
+    "targeting": {
+      "shape": "ring",
+      "range": 4,
+      "requiresLoS": true
+    },
+    "costs": {
+      "qi": 12,
+      "stamina": 4
+    },
+    "ops": [
+      {
+        "op": "SPAWN_SURFACE",
+        "surface": 1,
+        "ttl": 3,
+        "radius": 1
+      },
+      {
+        "op": "DAMAGE",
+        "amount": 18,
+        "element": "qi"
+      }
+    ]
+  },
+  {
+    "id": "chord_of_fate",
+    "name": "Chord of Fate",
+    "description": "Originalized arcane cognitive technique.",
+    "minTier": 3.0,
+    "tags": [
+      "arcane",
+      "eldritch"
+    ],
+    "pathId": "arcane_cognitive",
+    "slot": "action",
+    "targeting": {
+      "shape": "single",
+      "range": 5,
+      "requiresLoS": true
+    },
+    "costs": {
+      "qi": 15,
+      "stamina": 5
+    },
+    "ops": [
+      {
+        "op": "DAMAGE",
+        "amount": 24,
+        "element": "mental"
+      },
+      {
+        "op": "SELF_BACKLASH",
+        "instabilityDelta": 4
+      }
+    ]
+  },
+  {
+    "id": "geometry_ward",
+    "name": "Geometry Ward",
+    "description": "Originalized arcane cognitive technique.",
+    "minTier": 0.5,
+    "tags": [
+      "arcane",
+      "formation"
+    ],
+    "pathId": "arcane_cognitive",
+    "slot": "swift",
+    "targeting": {
+      "shape": "single",
+      "range": 2,
+      "requiresLoS": true
+    },
+    "costs": {
+      "qi": 6,
+      "stamina": 2
+    },
+    "ops": [
+      {
+        "op": "ALTER_TERRAIN",
+        "terrain": 6,
+        "radius": 0
+      },
+      {
+        "op": "SPAWN_SURFACE",
+        "surface": 3,
+        "ttl": 4,
+        "radius": 0
+      }
+    ]
+  },
+  {
+    "id": "judgment_prism",
+    "name": "Judgment Prism",
+    "description": "Originalized arcane cognitive technique.",
+    "minTier": 2.5,
+    "tags": [
+      "arcane"
+    ],
+    "pathId": "arcane_cognitive",
+    "slot": "action",
+    "targeting": {
+      "shape": "single",
+      "range": 4,
+      "requiresLoS": true
+    },
+    "costs": {
+      "qi": 13,
+      "stamina": 4
+    },
+    "ops": [
+      {
+        "op": "DAMAGE",
+        "amount": 22,
+        "element": "soul"
+      }
+    ]
+  },
+  {
+    "id": "stellar_fold_step",
+    "name": "Stellar Fold Step",
+    "description": "Originalized astral constellation technique.",
+    "minTier": 1.0,
+    "tags": [
+      "astral",
+      "qi"
+    ],
+    "pathId": "astral_constellation",
+    "slot": "swift",
+    "targeting": {
+      "shape": "single",
+      "range": 5,
+      "requiresLoS": true
+    },
+    "costs": {
+      "qi": 8,
+      "stamina": 4
+    },
+    "ops": [
+      {
+        "op": "DISPLACE",
+        "mode": "blink",
+        "distance": 5
+      }
+    ]
+  },
+  {
+    "id": "constellation_palm",
+    "name": "Constellation Palm",
+    "description": "Originalized astral constellation technique.",
+    "minTier": 1.5,
+    "tags": [
+      "astral",
+      "qi"
+    ],
+    "pathId": "astral_constellation",
+    "slot": "action",
+    "targeting": {
+      "shape": "single",
+      "range": 2,
+      "requiresLoS": true
+    },
+    "costs": {
+      "qi": 10,
+      "stamina": 5
+    },
+    "ops": [
+      {
+        "op": "DAMAGE",
+        "amount": 19,
+        "element": "qi",
+        "scaleAttr": "atk"
+      },
+      {
+        "op": "DISPLACE",
+        "mode": "knockback",
+        "distance": 1
+      }
+    ]
+  },
+  {
+    "id": "star_behemoth_call",
+    "name": "Star Behemoth Call",
+    "description": "Originalized astral constellation technique.",
+    "minTier": 3.5,
+    "tags": [
+      "astral"
+    ],
+    "pathId": "astral_constellation",
+    "slot": "action",
+    "targeting": {
+      "shape": "single",
+      "range": 2,
+      "requiresLoS": true
+    },
+    "costs": {
+      "qi": 18,
+      "stamina": 8
+    },
+    "ops": [
+      {
+        "op": "SUMMON_ENTITY",
+        "kind": "star_behemoth_shade",
+        "hp": 38,
+        "atk": 12,
+        "def": 4,
+        "speed": 10,
+        "maxActiveForOwner": 1
+      }
+    ]
+  },
+  {
+    "id": "void_skiff_surge",
+    "name": "Void Skiff Surge",
+    "description": "Originalized astral constellation technique.",
+    "minTier": 2.0,
+    "tags": [
+      "astral"
+    ],
+    "pathId": "astral_constellation",
+    "slot": "action",
+    "targeting": {
+      "shape": "line",
+      "range": 4,
+      "requiresLoS": true
+    },
+    "costs": {
+      "qi": 12,
+      "stamina": 5
+    },
+    "ops": [
+      {
+        "op": "DAMAGE",
+        "amount": 20,
+        "element": "qi"
+      }
+    ]
+  },
+  {
+    "id": "dipper_alignment",
+    "name": "Dipper Alignment",
+    "description": "Originalized astral constellation technique.",
+    "minTier": 0.0,
+    "tags": [
+      "astral",
+      "qi"
+    ],
+    "pathId": "astral_constellation",
+    "slot": "swift",
+    "targeting": {
+      "shape": "self",
+      "range": 0,
+      "requiresLoS": false
+    },
+    "costs": {
+      "stamina": 3
+    },
+    "ops": [
+      {
+        "op": "HEAL_OR_RESOURCE",
+        "resource": "qi",
+        "amount": 12
+      }
+    ]
+  },
+  {
+    "id": "rune_claw_rend",
+    "name": "Rune Claw Rend",
+    "description": "Originalized totem berserker technique.",
+    "minTier": 0.5,
+    "tags": [
+      "totem",
+      "flesh"
+    ],
+    "pathId": "totem_berserker",
+    "slot": "action",
+    "targeting": {
+      "shape": "single",
+      "range": 1,
+      "requiresLoS": true
+    },
+    "costs": {
+      "stamina": 7
+    },
+    "ops": [
+      {
+        "op": "DAMAGE",
+        "amount": 14,
+        "element": "physical",
+        "scaleAttr": "atk"
+      }
+    ]
+  },
+  {
+    "id": "ember_totem_howl",
+    "name": "Ember Totem Howl",
+    "description": "Originalized totem berserker technique.",
+    "minTier": 1.5,
+    "tags": [
+      "totem"
+    ],
+    "pathId": "totem_berserker",
+    "slot": "action",
+    "targeting": {
+      "shape": "ring",
+      "range": 3,
+      "requiresLoS": true
+    },
+    "costs": {
+      "stamina": 9
+    },
+    "ops": [
+      {
+        "op": "AURA_SUPPRESS",
+        "radius": 3,
+        "tierAdvantageRequired": 0
+      },
+      {
+        "op": "SPAWN_SURFACE",
+        "surface": 1,
+        "ttl": 2,
+        "radius": 0
+      }
+    ]
+  },
+  {
+    "id": "sky_peak_stomp",
+    "name": "Sky-Peak Stomp",
+    "description": "Originalized totem berserker technique.",
+    "minTier": 2.5,
+    "tags": [
+      "totem",
+      "flesh"
+    ],
+    "pathId": "totem_berserker",
+    "slot": "action",
+    "targeting": {
+      "shape": "ring",
+      "range": 2,
+      "requiresLoS": true
+    },
+    "costs": {
+      "stamina": 12
+    },
+    "ops": [
+      {
+        "op": "DAMAGE",
+        "amount": 20,
+        "element": "physical"
+      },
+      {
+        "op": "DISPLACE",
+        "mode": "knockback",
+        "distance": 2
+      }
+    ]
+  },
+  {
+    "id": "spirit_confinement_grid",
+    "name": "Spirit Confinement Grid",
+    "description": "Originalized totem berserker technique.",
+    "minTier": 3.0,
+    "tags": [
+      "totem",
+      "formation"
+    ],
+    "pathId": "totem_berserker",
+    "slot": "action",
+    "targeting": {
+      "shape": "ring",
+      "range": 3,
+      "requiresLoS": true
+    },
+    "costs": {
+      "qi": 12,
+      "stamina": 8
+    },
+    "ops": [
+      {
+        "op": "SPAWN_SURFACE",
+        "surface": 4,
+        "ttl": 4,
+        "radius": 1
+      },
+      {
+        "op": "SEAL_OR_STEAL",
+        "mode": "seal",
+        "turns": 2
+      }
+    ]
+  },
+  {
+    "id": "void_chaos_pulse",
+    "name": "Void Chaos Pulse",
+    "description": "Originalized totem berserker technique.",
+    "minTier": 4.0,
+    "tags": [
+      "totem",
+      "eldritch"
+    ],
+    "pathId": "totem_berserker",
+    "slot": "action",
+    "targeting": {
+      "shape": "ring",
+      "range": 4,
+      "requiresLoS": true
+    },
+    "costs": {
+      "qi": 16,
+      "stamina": 10
+    },
+    "ops": [
+      {
+        "op": "DAMAGE",
+        "amount": 32,
+        "element": "soul"
+      },
+      {
+        "op": "SELF_BACKLASH",
+        "hpCost": 8,
+        "instabilityDelta": 8
+      }
+    ]
+  }
+]

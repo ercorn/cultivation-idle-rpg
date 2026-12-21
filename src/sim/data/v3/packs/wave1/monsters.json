@@ -1,0 +1,239 @@
+[
+  {
+    "id": "spirit_silk_moth",
+    "name": "Spirit Silk Moth",
+    "description": "Originalized passive fauna species.",
+    "minTier": 0.0,
+    "tags": [
+      "qi"
+    ],
+    "role": "passive_fauna",
+    "biomes": [
+      "spirit_valley",
+      "misty_forest"
+    ],
+    "maxTier": 2.5,
+    "hp": 10,
+    "atk": 2,
+    "def": 0,
+    "speed": 12,
+    "faction": "beast"
+  },
+  {
+    "id": "cinder_beetle",
+    "name": "Cinder Beetle",
+    "description": "Originalized passive fauna species.",
+    "minTier": 0.0,
+    "tags": [
+      "qi"
+    ],
+    "role": "passive_fauna",
+    "biomes": [
+      "crimson_gorge"
+    ],
+    "maxTier": 3.0,
+    "hp": 16,
+    "atk": 4,
+    "def": 3,
+    "speed": 9,
+    "faction": "beast"
+  },
+  {
+    "id": "lantern_wisp",
+    "name": "Lantern Wisp",
+    "description": "Originalized passive fauna species.",
+    "minTier": 0.5,
+    "tags": [
+      "qi"
+    ],
+    "role": "passive_fauna",
+    "biomes": [
+      "ancient_ruins",
+      "misty_forest"
+    ],
+    "maxTier": 4.0,
+    "hp": 18,
+    "atk": 5,
+    "def": 1,
+    "speed": 13,
+    "faction": "beast"
+  },
+  {
+    "id": "mirror_stalker",
+    "name": "Mirror Stalker",
+    "description": "Originalized predator species.",
+    "minTier": 1.5,
+    "tags": [
+      "qi"
+    ],
+    "role": "predator",
+    "biomes": [
+      "ancient_ruins",
+      "misty_forest"
+    ],
+    "maxTier": 6.0,
+    "hp": 44,
+    "atk": 11,
+    "def": 3,
+    "speed": 12,
+    "faction": "beast"
+  },
+  {
+    "id": "ash_ridge_wyvern",
+    "name": "Ash Ridge Wyvern",
+    "description": "Originalized bloodline beast species.",
+    "minTier": 2.0,
+    "tags": [
+      "qi"
+    ],
+    "role": "bloodline_beast",
+    "biomes": [
+      "crimson_gorge"
+    ],
+    "maxTier": 8.0,
+    "hp": 74,
+    "atk": 18,
+    "def": 6,
+    "speed": 11,
+    "faction": "beast"
+  },
+  {
+    "id": "void_tide_leviathan",
+    "name": "Void Tide Leviathan",
+    "description": "Originalized bloodline beast species.",
+    "minTier": 3.0,
+    "tags": [
+      "qi"
+    ],
+    "role": "bloodline_beast",
+    "biomes": [
+      "ancient_ruins",
+      "misty_forest"
+    ],
+    "maxTier": 9.5,
+    "hp": 96,
+    "atk": 22,
+    "def": 8,
+    "speed": 10,
+    "faction": "beast"
+  },
+  {
+    "id": "star_shell_tortoise",
+    "name": "Star-Shell Tortoise",
+    "description": "Originalized bloodline beast species.",
+    "minTier": 1.5,
+    "tags": [
+      "qi"
+    ],
+    "role": "bloodline_beast",
+    "biomes": [
+      "spirit_valley",
+      "crimson_gorge"
+    ],
+    "maxTier": 7.5,
+    "hp": 84,
+    "atk": 12,
+    "def": 10,
+    "speed": 7,
+    "faction": "beast"
+  },
+  {
+    "id": "frostbone_alpha",
+    "name": "Frostbone Alpha",
+    "description": "Originalized predator species.",
+    "minTier": 1.0,
+    "tags": [
+      "qi"
+    ],
+    "role": "predator",
+    "biomes": [
+      "misty_forest",
+      "spirit_valley"
+    ],
+    "maxTier": 5.5,
+    "hp": 48,
+    "atk": 12,
+    "def": 4,
+    "speed": 11,
+    "faction": "beast"
+  },
+  {
+    "id": "academy_enforcer",
+    "name": "Academy Enforcer",
+    "description": "Originalized faction patrol species.",
+    "minTier": 1.0,
+    "tags": [
+      "qi"
+    ],
+    "role": "faction_patrol",
+    "biomes": [
+      "ancient_ruins",
+      "spirit_valley"
+    ],
+    "maxTier": 6.0,
+    "hp": 46,
+    "atk": 11,
+    "def": 5,
+    "speed": 10,
+    "faction": "sect"
+  },
+  {
+    "id": "gilded_lantern_guard",
+    "name": "Gilded Lantern Guard",
+    "description": "Originalized faction patrol species.",
+    "minTier": 0.5,
+    "tags": [
+      "qi"
+    ],
+    "role": "faction_patrol",
+    "biomes": [
+      "misty_forest",
+      "spirit_valley"
+    ],
+    "maxTier": 5.0,
+    "hp": 38,
+    "atk": 9,
+    "def": 4,
+    "speed": 10,
+    "faction": "sect"
+  },
+  {
+    "id": "totem_outrider",
+    "name": "Totem Outrider",
+    "description": "Originalized faction patrol species.",
+    "minTier": 1.0,
+    "tags": [
+      "qi"
+    ],
+    "role": "faction_patrol",
+    "biomes": [
+      "crimson_gorge"
+    ],
+    "maxTier": 6.5,
+    "hp": 54,
+    "atk": 13,
+    "def": 4,
+    "speed": 11,
+    "faction": "rogue"
+  },
+  {
+    "id": "abyssal_whisperer",
+    "name": "Abyssal Whisperer",
+    "description": "Originalized predator species.",
+    "minTier": 2.5,
+    "tags": [
+      "qi"
+    ],
+    "role": "predator",
+    "biomes": [
+      "ancient_ruins",
+      "crimson_gorge"
+    ],
+    "maxTier": 8.5,
+    "hp": 64,
+    "atk": 16,
+    "def": 4,
+    "speed": 12,
+    "faction": "rogue"
+  }
+]

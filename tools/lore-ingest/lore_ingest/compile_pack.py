@@ -97,6 +97,14 @@ def compile_content_pack(
                 target_list = paths
             elif category in ("monster", "beast", "creature"):
                 bucket = "monsters"
+                entry["role"] = str(card.get("role", "predator"))
+                entry["biomes"] = list(card.get("biomes", ["spirit_valley"]))
+                entry["maxTier"] = _normalize_tier(card.get("maxTier", max(tier + 2.0, tier)))
+                entry["hp"] = int(max(1, card.get("hp", 28)))
+                entry["atk"] = int(max(1, card.get("atk", 7)))
+                entry["def"] = int(max(0, card.get("def", 2)))
+                entry["speed"] = int(max(1, card.get("speed", 10)))
+                entry["faction"] = str(card.get("faction", "beast"))
                 target_list = monsters
             elif category in ("arc", "event"):
                 bucket = "arcs"

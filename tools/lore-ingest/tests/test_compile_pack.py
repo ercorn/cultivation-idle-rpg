@@ -74,3 +74,33 @@ def test_compile_pack_rejects_duplicate_ids(tmp_path: Path) -> None:
         )
     with pytest.raises(ValueError, match="Duplicate id"):
         compile_content_pack(cards_dir, out_dir)
+
+
+def test_compile_pack_preserves_monster_fields(tmp_path: Path) -> None:
+    cards_dir = tmp_path / "cards"
+    out_dir = tmp_path / "out"
+    cards_dir.mkdir()
+    (cards_dir / "beast.json").write_text(
+        json.dumps(
+            {
+                "canonical_name": "Ember Hound",
+                "category": "monster",
+                "role": "predator",
+                "biomes": ["crimson_gorge"],
+                "minTier": 1.0,
+                "maxTier": 5.0,
+                "hp": 42,
+                "atk": 11,
+                "def": 3,
+                "speed": 11,
+                "faction": "beast",
+            }
+        ),
+        encoding="utf-8",
+    )
+    manifest = compile_content_pack(cards_dir, out_dir)
+    assert manifest["counts"]["monsters"] == 1
+    monsters = json.loads((out_dir / "monsters.json").read_text(encoding="utf-8"))
+    assert monsters[0]["role"] == "predator"
+    assert monsters[0]["biomes"] == ["crimson_gorge"]
+    assert monsters[0]["hp"] == 42
