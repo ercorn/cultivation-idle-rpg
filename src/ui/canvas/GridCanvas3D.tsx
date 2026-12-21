@@ -62,6 +62,9 @@ export function GridCanvas3D({
 }: GridCanvas3DProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const cameraRef = useRef<THREE.OrthographicCamera | null>(null);
+  const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
+  const tileMeshRef = useRef<THREE.InstancedMesh | null>(null);
+  const tileCoordsRef = useRef<TileCoord[]>([]);
   const worldRef = useRef(world);
   const selectedRef = useRef(selectedTile);
   const armedRef = useRef(armedAbilityId);
@@ -109,6 +112,22 @@ export function GridCanvas3D({
     camera.position.set(0, 18, 16);
     camera.lookAt(0, 0, 0);
     cameraRef.current = camera;
+    rendererRef.current = renderer;
+
+    const resizeToContainer = () => {
+      const nextWidth = Math.max(320, container.clientWidth || 612);
+      const nextHeight = Math.round((nextWidth * VIEW_ROWS) / VIEW_COLS);
+      const nextAspect = nextWidth / nextHeight;
+      renderer.setSize(nextWidth, nextHeight);
+      camera.left = (-frustum * nextAspect) / 2;
+      camera.right = (frustum * nextAspect) / 2;
+      camera.top = frustum / 2;
+      camera.bottom = -frustum / 2;
+      camera.updateProjectionMatrix();
+    };
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resizeToContainer) : null;
+    resizeObserver?.observe(container);
 
     const hemi = new THREE.HemisphereLight(0xe2e8f0, 0x0f172a, 0.9);
     const sun = new THREE.DirectionalLight(0xfff1d0, 1.35);
@@ -150,12 +169,20 @@ export function GridCanvas3D({
     const unitMesh = new THREE.InstancedMesh(unitGeo, unitMat, MAX_ENTITIES);
     const npcMesh = new THREE.InstancedMesh(npcGeo, npcMat, 32);
     const highlightMesh = new THREE.InstancedMesh(highlightGeo, highlightMat, MAX_TILES);
+    tileMeshRef.current = tileMesh;
 
     scene.add(tileMesh, treeMesh, crystalMesh, surfaceMesh, unitMesh, npcMesh, highlightMesh);
 
     const dummy = new THREE.Object3D();
     const tmpColor = new THREE.Color();
     let rafId = 0;
+
+    const handleContextLost = (event: Event) => {
+      event.preventDefault();
+      cancelAnimationFrame(rafId);
+      setWebglError(true);
+    };
+    renderer.domElement.addEventListener('webglcontextlost', handleContextLost, false);
 
     const renderFrame = (nowMs: number) => {
       const w = worldRef.current;
@@ -176,6 +203,7 @@ export function GridCanvas3D({
       let crystalCount = 0;
       let surfaceCount = 0;
       let highlightCount = 0;
+      const coords = tileCoordsRef.current;
 
       for (let row = 0; row < VIEW_ROWS; row++) {
         const wy = originWy + row;
@@ -201,6 +229,7 @@ export function GridCanvas3D({
           tmpColor.setHex(TERRAIN_HEX[terrainId] ?? 0x264434);
           if (vis === 1) tmpColor.multiplyScalar(0.45);
           tileMesh.setColorAt(tileCount, tmpColor);
+          coords[tileCount] = { wx, wy };
           tileCount++;
 
           if (terrainId === TerrainId.Tree) {
@@ -247,6 +276,7 @@ export function GridCanvas3D({
       }
 
       tileMesh.count = tileCount;
+      coords.length = tileCount;
       treeMesh.count = treeCount;
       crystalMesh.count = crystalCount;
       surfaceMesh.count = surfaceCount;
@@ -325,6 +355,15 @@ export function GridCanvas3D({
 
     return () => {
       cancelAnimationFrame(rafId);
+      resizeObserver?.disconnect();
+      renderer.domElement.removeEventListener('webglcontextlost', handleContextLost, false);
+      tileMesh.dispose();
+      treeMesh.dispose();
+      crystalMesh.dispose();
+      surfaceMesh.dispose();
+      unitMesh.dispose();
+      npcMesh.dispose();
+      highlightMesh.dispose();
       tileGeo.dispose();
       treeGeo.dispose();
       crystalGeo.dispose();
@@ -343,29 +382,34 @@ export function GridCanvas3D({
       if (renderer.domElement.parentElement === container) {
         container.removeChild(renderer.domElement);
       }
+      tileMeshRef.current = null;
+      tileCoordsRef.current = [];
+      rendererRef.current = null;
       cameraRef.current = null;
     };
   }, []);
 
   const handleClick = (event: MouseEvent<HTMLDivElement>) => {
-    const container = containerRef.current;
+    const renderer = rendererRef.current;
     const camera = cameraRef.current;
-    if (!container || !camera) return;
-    const rect = container.getBoundingClientRect();
+    const tileMesh = tileMeshRef.current;
+    if (!renderer || !camera || !tileMesh) return;
+    const rect = renderer.domElement.getBoundingClientRect();
     const ndc = new THREE.Vector2(
       ((event.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1,
       -((event.clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1,
     );
     const raycaster = new THREE.Raycaster();
     raycaster.setFromCamera(ndc, camera);
-    const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-    const hit = new THREE.Vector3();
-    if (!raycaster.ray.intersectPlane(groundPlane, hit)) return;
+    tileMesh.computeBoundingSphere();
+    const hits = raycaster.intersectObject(tileMesh, false);
+    const instanceId = hits[0]?.instanceId;
+    if (instanceId === undefined) return;
+    const coord = tileCoordsRef.current[instanceId];
+    if (!coord) return;
 
     const player = world.entities.slots[0]!;
-    const wx = player.wx + Math.round(hit.x);
-    const wy = player.wy + Math.round(hit.z);
-    const coord: TileCoord = { wx, wy };
+    const { wx, wy } = coord;
     onSelectTile(coord);
 
     if (armedAbilityId) {

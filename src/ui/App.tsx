@@ -1,15 +1,15 @@
 import { Suspense, lazy, useEffect, useState } from 'react';
 import { ABILITIES_TABLE } from '../sim/data/v2/abilities';
 import { GridCanvas } from './canvas/GridCanvas';
-
-const GridCanvas3D = lazy(() =>
-  import('./canvas/GridCanvas3D').then((m) => ({ default: m.GridCanvas3D })),
-);
 import { ActionBar } from './components/ActionBar';
 import { Drawers } from './components/Drawers';
 import { InspectorPane } from './components/InspectorPane';
 import { StatusBar } from './components/StatusBar';
 import { useWorldEngine } from './useWorldEngine';
+
+const GridCanvas3D = lazy(() =>
+  import('./canvas/GridCanvas3D').then((m) => ({ default: m.GridCanvas3D })),
+);
 
 export function App() {
   const {
