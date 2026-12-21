@@ -444,7 +444,7 @@ export function GridCanvas({
         if (col < -1 || col >= VIEW_COLS + 1 || row < -1 || row >= VIEW_ROWS + 1) continue;
 
         const { cx, cy, lx, ly } = worldToChunk(ent.wx, ent.wy);
-        const chunk = curWorld.chunks.get(chunkKey(cx, cy));
+        const chunk = curWorld.chunks.get(chunkKey(cx, cy, curWorld.currentPlane));
         const vis = chunk?.visibility[ly * CHUNK_SIZE + lx] ?? 0;
         if (i !== 0 && vis < 2) continue;
 

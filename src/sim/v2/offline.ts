@@ -78,7 +78,7 @@ export function stepWorldOffline(
       }
     } else if (practice === 'qi_breathing' && current.camp.discoveredPractices.includes('qi_breathing')) {
       const cPos = worldToChunk(current.camp.wx, current.camp.wy);
-      const cChunk = getOrCreateChunk(current.chunks, current.worldSeed, cPos.cx, cPos.cy);
+      const cChunk = getOrCreateChunk(current.chunks, current.worldSeed, cPos.cx, cPos.cy, current.currentPlane);
       const density = cChunk.qiDensity[cPos.idx] ?? 30;
       nextQi = Math.min(player.qiCap, nextQi + 2 + Math.floor(density / 25));
       nextInstab = Math.max(0, nextInstab - 1);
@@ -226,11 +226,14 @@ export function stepWorldOffline(
   // Advance emergent story arcs & autonomous Tier 2 NPCs across the elapsed offline window
   const preArcChronicleLen = current.chronicle.length;
   current = advanceActiveArcs(current, hours);
+  eventsLogged += Math.max(0, current.chronicle.length - preArcChronicleLen);
   if (hours >= 6) {
     const autoArc = maybeSpawnWorldArc(current, current.rngState);
     current = { ...autoArc.state, rngState: autoArc.rngState };
+    if (autoArc.spawned) {
+      eventsLogged++;
+    }
   }
-  eventsLogged += Math.max(0, current.chronicle.length - preArcChronicleLen);
   const npcTick = tickNotableNpcsOffline(current.notableNpcs, hours, current.rngState);
   current = {
     ...current,
@@ -242,7 +245,7 @@ export function stepWorldOffline(
     eventsLogged++;
   }
 
-  computeVisibility(current.chunks, current.worldSeed, current.camp.wx, current.camp.wy, 7);
+  computeVisibility(current.chunks, current.worldSeed, current.camp.wx, current.camp.wy, 7, current.currentPlane);
   validateWorldState(current);
 
   return {

@@ -159,6 +159,8 @@ export function WorldMapModal({
       onClick={onClose}
     >
       <div
+        role="dialog"
+        aria-modal="true"
         className="flex w-full max-w-2xl flex-col gap-3 rounded border border-gold/50 bg-ink p-4 text-xs text-parchment"
         onClick={(e) => e.stopPropagation()}
       >

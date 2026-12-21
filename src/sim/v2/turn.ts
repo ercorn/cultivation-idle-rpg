@@ -117,7 +117,7 @@ function runEnemyTurns(state: WorldState): WorldState {
       const candX = Math.abs(dx) >= Math.abs(dy) ? enemy.wx + stepX : enemy.wx;
       const candY = Math.abs(dx) >= Math.abs(dy) ? enemy.wy : enemy.wy + stepY;
       const pos = worldToChunk(candX, candY);
-      const ch = getOrCreateChunk(current.chunks, current.worldSeed, pos.cx, pos.cy);
+      const ch = getOrCreateChunk(current.chunks, current.worldSeed, pos.cx, pos.cy, current.currentPlane);
       const walkable = isTerrainWalkable(ch.terrain[pos.idx]!);
       const occupied = getEntitySlotAt({ ...current.entities, slots }, candX, candY) !== -1;
 
@@ -158,7 +158,7 @@ function runEnemyTurns(state: WorldState): WorldState {
         const nx = current.camp.wx + odx;
         const ny = current.camp.wy + ody;
         const nPos = worldToChunk(nx, ny);
-        const nChunk = getOrCreateChunk(current.chunks, current.worldSeed, nPos.cx, nPos.cy);
+        const nChunk = getOrCreateChunk(current.chunks, current.worldSeed, nPos.cx, nPos.cy, current.currentPlane);
         if (isTerrainWalkable(nChunk.terrain[nPos.idx]!) && getEntitySlotAt(recoveredTable, nx, ny) === -1) {
           recoveredTable.slots[campOccupant] = { ...occ, wx: nx, wy: ny };
           moved = true;
@@ -195,7 +195,7 @@ function runEnemyTurns(state: WorldState): WorldState {
         wy: current.camp.wy,
       },
     );
-    computeVisibility(current.chunks, current.worldSeed, current.camp.wx, current.camp.wy, 7);
+    computeVisibility(current.chunks, current.worldSeed, current.camp.wx, current.camp.wy, 7, current.currentPlane);
   }
 
   return current;
@@ -314,7 +314,7 @@ function applyStrike(
     affectedCoords = react.affectedCoords;
     for (const [ax, ay] of react.affectedCoords) {
       const aPos = worldToChunk(ax, ay);
-      dirty = markChunkDirty(dirty, chunkKey(aPos.cx, aPos.cy));
+      dirty = markChunkDirty(dirty, chunkKey(aPos.cx, aPos.cy, next.currentPlane));
     }
     if (react.label) {
       next = appendChronicle(next, {
@@ -385,7 +385,7 @@ function applyStrike(
       const kx = target.wx + kdx * def.knockback;
       const ky = target.wy + kdy * def.knockback;
       const kPos = worldToChunk(kx, ky);
-      const kChunk = getOrCreateChunk(next.chunks, next.worldSeed, kPos.cx, kPos.cy);
+      const kChunk = getOrCreateChunk(next.chunks, next.worldSeed, kPos.cx, kPos.cy, next.currentPlane);
       if (!isTerrainWalkable(kChunk.terrain[kPos.idx]!)) {
         dmg += 6; // Wall slam bonus
         next = appendChronicle(next, {
@@ -664,7 +664,7 @@ export function stepTurn(inputState: WorldState, action: PlayerTurnAction): Worl
         return appendChronicle(state, { kind: 'warning', message: 'No Swift Action left.' });
       }
       const pPos = worldToChunk(player.wx, player.wy);
-      const pChunk = getOrCreateChunk(state.chunks, state.worldSeed, pPos.cx, pPos.cy);
+      const pChunk = getOrCreateChunk(state.chunks, state.worldSeed, pPos.cx, pPos.cy, state.currentPlane);
       const terrain = pChunk.terrain[pPos.idx]!;
       const richTile =
         terrain === TerrainId.SpiritVein ||
