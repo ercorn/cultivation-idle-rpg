@@ -8,6 +8,11 @@ This backlog tracks deeper research spikes to run before locking in Slices 2 and
 ---
 
 ## Track A — Semi-Realistic Worldgen & Procedural History
+
+> [!IMPORTANT]
+> **Upfront Worldgen & Historical Simulation ("Dwarf Fortress + Minecraft" Model):**  
+> The entire Macro World — geography, factions, sects, academies, cities, ruins, notable NPCs, lineages, wars, grudges, and pre-play history — is generated and simulated forward **upfront** from `worldSeed` before turn 1, **never conjured on demand**. Individual `32×32` tactical chunks are simply **deterministically projected** from that already-simulated Macro World + History when the player approaches, so history shapes real terrain and landmarks without holding 1B+ tiles in RAM. (To be revisited in depth before locking in the full deep-history simulator.)
+
 - [ ] **Plate Tectonics & Uplift:** Research lightweight deterministic plate simulation (Voronoi plates, convergent subduction ridges, divergent rifts, island arcs) fast enough to generate a `256×256` Macro Atlas in `< 2s` in TypeScript.
 - [ ] **Climate, Rain Shadows & Hydrology:** Study Amit Patel's mapgen2/mapgen4 methodology (prevailing wind moisture transport, orographic rain shadows, priority-flood depression filling, downhill river discharge & lakes).
 - [ ] **Pre-Play Historical Simulation ("Legends" Pass):** Study *Dwarf Fortress* worldgen (site founding, trade routes, wars, ruins, monster lairs, lineage trees, artifact creation) adapted to Xianxia/Arcane/Eldritch factions.
