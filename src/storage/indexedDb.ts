@@ -2,7 +2,7 @@ import { validateGameState } from '../sim/invariants';
 import { migrateState } from '../sim/migrate';
 import { createInitialState, type GameState } from '../sim/state';
 import { migrateWorldState, serializeWorldState } from '../sim/v2/migrate';
-import { createInitialWorldState, type WorldState } from '../sim/v2/state';
+import { createV4InitialWorldState, type WorldState } from '../sim/v2/state';
 
 const DB_NAME = 'cultivation_idle_db';
 const DB_VERSION = 1;
@@ -197,7 +197,7 @@ export function saveWorldTransactional(state: WorldState): Promise<void> {
 
 export async function loadWorldTransactional(): Promise<WorldState> {
   if (typeof indexedDB === 'undefined') {
-    return createInitialWorldState(undefined, Date.now());
+    return createV4InitialWorldState(undefined, Date.now());
   }
   const db = await openSaveDb();
   try {
@@ -205,7 +205,7 @@ export async function loadWorldTransactional(): Promise<WorldState> {
     if (primary) return primary;
     const backup = tryParseAndMigrateWorld(await getKey(db, WORLD_BACKUP_KEY));
     if (backup) return backup;
-    return createInitialWorldState(undefined, Date.now());
+    return createV4InitialWorldState(undefined, Date.now());
   } finally {
     db.close();
   }
