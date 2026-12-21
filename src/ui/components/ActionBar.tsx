@@ -153,7 +153,15 @@ export function ActionBar({
         ))}
       </div>
       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-        {Object.values(ABILITIES_V3).map((ab) => {
+        {Object.values(ABILITIES_V3)
+          .filter(
+            (ab) =>
+              world.cultivator.activePaths.includes(ab.pathId) ||
+              ab.id === 'meridian_sword_arc' ||
+              ab.id === 'crimson_sovereign_fist',
+          )
+          .slice(0, 6)
+          .map((ab) => {
           const armedKey = `v3:${ab.id}`;
           const isArmed = armedAbilityId === armedKey;
           const noSlot =

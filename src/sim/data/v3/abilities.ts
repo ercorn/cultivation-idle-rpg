@@ -1,12 +1,14 @@
 import { SurfaceId, TerrainId } from '../v2/surfaces';
 import { StatusBit } from '../../entities/entityTable';
 import type { AbilityV3Def } from '../../v3/effectVm';
+import { validateContentPack } from '../../v3/packLoader';
+import wave1Abilities from './packs/wave1/abilities.json';
 
 /**
  * Starter originalized v3 ability pack demonstrating every EffectOp primitive
  * across the 7 unified traditions.
  */
-export const ABILITIES_V3: Readonly<Record<string, AbilityV3Def>> = {
+const STARTER_ABILITIES_V3: Readonly<Record<string, AbilityV3Def>> = {
   meridian_sword_arc: {
     id: 'meridian_sword_arc',
     name: 'Meridian Sword Arc',
@@ -102,3 +104,8 @@ export const ABILITIES_V3: Readonly<Record<string, AbilityV3Def>> = {
     ],
   },
 };
+
+export const ABILITIES_V3: Readonly<Record<string, AbilityV3Def>> = validateContentPack(
+  wave1Abilities,
+  STARTER_ABILITIES_V3,
+).abilities;

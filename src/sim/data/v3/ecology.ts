@@ -1,5 +1,7 @@
 import type { BiomeId } from '../v2/biomes';
 import type { EntityFaction } from '../../entities/entityTable';
+import { validateMonsterPack } from '../../v3/packLoader';
+import wave1Monsters from './packs/wave1/monsters.json';
 
 export type EcologyRole =
   | 'passive_fauna'
@@ -25,7 +27,7 @@ export interface SpeciesDef {
  * Eight originalized species spanning passive fauna, predators, Bloodline Beasts,
  * and wandering faction patrols across all v2/v3 tactical biomes.
  */
-export const SPECIES_V3: Readonly<Record<string, SpeciesDef>> = {
+const STARTER_SPECIES_V3: Readonly<Record<string, SpeciesDef>> = {
   spirit_hare: {
     id: 'spirit_hare',
     name: 'Spirit Hare',
@@ -131,3 +133,8 @@ export const SPECIES_V3: Readonly<Record<string, SpeciesDef>> = {
     faction: 'rogue',
   },
 };
+
+export const SPECIES_V3: Readonly<Record<string, SpeciesDef>> = validateMonsterPack(
+  wave1Monsters,
+  STARTER_SPECIES_V3,
+).species;

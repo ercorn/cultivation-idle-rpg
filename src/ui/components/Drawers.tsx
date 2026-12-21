@@ -34,6 +34,7 @@ export function Drawers({
   const [saveString, setSaveString] = useState('');
   const [importError, setImportError] = useState<string | null>(null);
   const [showWorldMap, setShowWorldMap] = useState(false);
+  const [abilityPathFilter, setAbilityPathFilter] = useState<string>('all');
 
   const tabs: { id: DrawerTab; label: string }[] = [
     { id: 'skills', label: 'Skills' },
@@ -205,9 +206,40 @@ export function Drawers({
                       ))}
                     </div>
                   )}
-                  <div className="pt-1 font-semibold text-parchment-muted">v3 Abilities</div>
+                  <div className="flex flex-wrap items-center justify-between gap-1 pt-1">
+                    <span className="font-semibold text-parchment-muted">v3 Abilities</span>
+                    <div className="flex flex-wrap gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setAbilityPathFilter('all')}
+                        className={`rounded border px-1 py-0.5 text-[10px] ${
+                          abilityPathFilter === 'all'
+                            ? 'border-gold text-gold'
+                            : 'border-ink-border text-parchment-muted'
+                        }`}
+                      >
+                        All ({Object.keys(ABILITIES_V3).length})
+                      </button>
+                      {world.cultivator.activePaths.map((pid) => (
+                        <button
+                          key={pid}
+                          type="button"
+                          onClick={() => setAbilityPathFilter(pid)}
+                          className={`rounded border px-1 py-0.5 text-[10px] ${
+                            abilityPathFilter === pid
+                              ? 'border-gold text-gold'
+                              : 'border-ink-border text-parchment-muted'
+                          }`}
+                        >
+                          {PATHS_V3[pid]?.name ?? pid}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                   <div className="flex flex-wrap gap-1">
-                    {Object.values(ABILITIES_V3).map((ab) => {
+                    {Object.values(ABILITIES_V3)
+                      .filter((ab) => abilityPathFilter === 'all' || ab.pathId === abilityPathFilter)
+                      .map((ab) => {
                       const px = player?.wx ?? 0;
                       const py = player?.wy ?? 0;
                       let target: { wx: number; wy: number } | null = null;
