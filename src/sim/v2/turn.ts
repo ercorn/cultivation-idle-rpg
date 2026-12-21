@@ -19,7 +19,7 @@ import { maybeSpawnWorldArc, resolveArcChoice } from '../v3/arcs';
 import { recordNpcInteraction, type NpcInteractionKind } from '../v3/npcs';
 import { spawnEcologyForChunk } from '../v3/ecology';
 import { projectMacroIntoChunk } from '../v3/landmarks';
-import { getOrBuildMacroAtlas } from '../v3/worldBridge';
+import { getOrBuildMacroAtlas, getOrBuildWorldHistory } from '../v3/worldBridge';
 import {
   MAX_ENTITIES,
   StatusBit,
@@ -529,7 +529,8 @@ export function stepTurn(inputState: WorldState, action: PlayerTurnAction): Worl
       let tChunk = getOrCreateChunk(nextChunks, state.worldSeed, tPos.cx, tPos.cy, state.currentPlane);
       if (isNewChunk && state.currentPlane === 0) {
         const atlas = getOrBuildMacroAtlas(state.worldSeed);
-        tChunk = projectMacroIntoChunk(tChunk, atlas);
+        const history = getOrBuildWorldHistory(state.worldSeed);
+        tChunk = projectMacroIntoChunk(tChunk, atlas, history);
         nextChunks.set(tKey, tChunk);
       }
       if (!isTerrainWalkable(tChunk.terrain[tPos.idx]!)) {

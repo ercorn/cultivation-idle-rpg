@@ -3,11 +3,11 @@ import type { ActiveArcInstance } from '../../sim/v3/arcs';
 import {
   MACRO_SIZE,
   MacroBiome,
-  generateMacroAtlas,
   verifyLitmusTest,
 } from '../../sim/v3/macroAtlas';
 import type { NotableNpc } from '../../sim/v3/npcs';
 import { worldToMacroCell } from '../../sim/v3/planes';
+import { getOrBuildMacroAtlas, getOrBuildWorldHistory } from '../../sim/v3/worldBridge';
 
 type MapLayer = 'biomes' | 'qi' | 'arcane' | 'eldritch' | 'astral';
 
@@ -43,6 +43,7 @@ export function WorldMapModal({
 }: WorldMapModalProps) {
   const [layer, setLayer] = useState<MapLayer>('biomes');
   const [selectedSiteId, setSelectedSiteId] = useState<string | null>(null);
+  const [sidebarView, setSidebarView] = useState<'sites' | 'history'>('sites');
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
@@ -53,7 +54,8 @@ export function WorldMapModal({
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  const atlas = useMemo(() => generateMacroAtlas(worldSeed), [worldSeed]);
+  const atlas = useMemo(() => getOrBuildMacroAtlas(worldSeed), [worldSeed]);
+  const history = useMemo(() => getOrBuildWorldHistory(worldSeed), [worldSeed]);
   const litmus = useMemo(() => verifyLitmusTest(atlas), [atlas]);
   const playerCell = useMemo(
     () => worldToMacroCell(playerWx, playerWy),
@@ -103,9 +105,27 @@ export function WorldMapModal({
 
     ctx.putImageData(img, 0, 0);
 
-    // Site markers
+    // Trade routes connecting allied factions
+    ctx.strokeStyle = 'rgba(243, 210, 122, 0.52)';
+    ctx.lineWidth = 1;
+    for (const route of history.tradeRoutes) {
+      ctx.beginPath();
+      ctx.moveTo(route.fromMx, route.fromMy);
+      ctx.lineTo(route.toMx, route.toMy);
+      ctx.stroke();
+    }
+
+    // Site markers (with crimson ring if besieged/ruined by history)
     for (const site of atlas.sites) {
       const isSelected = site.id === selectedSiteId;
+      const scar = history.siteScars[site.id];
+      if (scar === 'besieged' || scar === 'ruined') {
+        ctx.strokeStyle = scar === 'ruined' ? '#ef4444' : '#f97316';
+        ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        ctx.arc(site.mx, site.my, 5, 0, Math.PI * 2);
+        ctx.stroke();
+      }
       ctx.fillStyle = isSelected ? '#ffffff' : '#f3d27a';
       ctx.fillRect(site.mx - (isSelected ? 3 : 2), site.my - (isSelected ? 3 : 2), isSelected ? 6 : 4, isSelected ? 6 : 4);
       if (isSelected) {
@@ -143,7 +163,7 @@ export function WorldMapModal({
     ctx.beginPath();
     ctx.arc(playerCell.mx, playerCell.my, 5, 0, Math.PI * 2);
     ctx.stroke();
-  }, [activeArcs, atlas, layer, notableNpcs, playerCell, selectedSiteId]);
+  }, [activeArcs, atlas, history, layer, notableNpcs, playerCell, selectedSiteId]);
 
   const layers: { id: MapLayer; label: string }[] = [
     { id: 'biomes', label: 'Biomes' },
@@ -210,31 +230,79 @@ export function WorldMapModal({
             className="h-72 w-72 shrink-0 rounded border border-ink-border bg-obsidian [image-rendering:pixelated]"
           />
           <div className="flex-1 space-y-2 overflow-y-auto text-[11px]">
-            <div className="font-semibold text-gold">Major Sites ({atlas.sites.length})</div>
-            <ul className="space-y-1 text-parchment-muted">
-              {atlas.sites.map((s) => (
-                <li key={s.id}>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedSiteId((prev) => (prev === s.id ? null : s.id))}
-                    className={`flex w-full justify-between gap-2 rounded px-1 py-0.5 text-left hover:bg-obsidian ${
-                      selectedSiteId === s.id ? 'bg-obsidian text-gold' : ''
-                    }`}
-                  >
-                    <span className={selectedSiteId === s.id ? 'text-gold' : 'text-parchment'}>{s.name}</span>
-                    <span className="font-mono">
-                      T{s.tier} ({s.mx},{s.my})
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-            <div className="pt-1 font-semibold text-gold">World Legends</div>
-            <ul className="space-y-1 text-parchment-muted">
-              {atlas.legends.map((line, i) => (
-                <li key={i}>{line}</li>
-              ))}
-            </ul>
+            <div className="flex gap-1">
+              <button
+                type="button"
+                onClick={() => setSidebarView('sites')}
+                className={`rounded border px-2 py-0.5 ${
+                  sidebarView === 'sites' ? 'border-gold text-gold' : 'border-ink-border text-parchment-muted'
+                }`}
+              >
+                Sites ({atlas.sites.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setSidebarView('history')}
+                className={`rounded border px-2 py-0.5 ${
+                  sidebarView === 'history' ? 'border-gold text-gold' : 'border-ink-border text-parchment-muted'
+                }`}
+              >
+                History ({history.simulatedYears}y)
+              </button>
+            </div>
+            {sidebarView === 'sites' ? (
+              <>
+                <ul className="space-y-1 text-parchment-muted">
+                  {atlas.sites.map((s) => (
+                    <li key={s.id}>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedSiteId((prev) => (prev === s.id ? null : s.id))}
+                        className={`flex w-full justify-between gap-2 rounded px-1 py-0.5 text-left hover:bg-obsidian ${
+                          selectedSiteId === s.id ? 'bg-obsidian text-gold' : ''
+                        }`}
+                      >
+                        <span className={selectedSiteId === s.id ? 'text-gold' : 'text-parchment'}>
+                          {s.name}
+                          {history.siteScars[s.id] && history.siteScars[s.id] !== 'intact'
+                            ? ` [${history.siteScars[s.id]}]`
+                            : ''}
+                        </span>
+                        <span className="font-mono">
+                          T{s.tier} ({s.mx},{s.my})
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <div className="pt-1 font-semibold text-gold">World Legends</div>
+                <ul className="space-y-1 text-parchment-muted">
+                  {atlas.legends.map((line, i) => (
+                    <li key={i}>{line}</li>
+                  ))}
+                </ul>
+              </>
+            ) : (
+              <div className="space-y-2 text-parchment-muted">
+                <div className="font-semibold text-gold">Factions ({history.factions.length})</div>
+                <ul className="space-y-1">
+                  {history.factions.map((f) => (
+                    <li key={f.id} className="flex justify-between gap-2">
+                      <span className="text-parchment">{f.name}</span>
+                      <span className="font-mono capitalize">{f.status}</span>
+                    </li>
+                  ))}
+                </ul>
+                <div className="font-semibold text-gold">Chronicle of Ages</div>
+                <ul className="space-y-1">
+                  {history.chronicle.map((c, i) => (
+                    <li key={i}>
+                      <span className="font-mono text-gold">Y{c.year}</span> {c.summary}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </div>
         </div>
       </div>

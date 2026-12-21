@@ -1,4 +1,5 @@
 import { nextUint32, normalizeSeed } from '../rng';
+import { getOrBuildWorldHistory } from './worldBridge';
 
 export const MAX_NOTABLE_NPCS = 24;
 export const MAX_NPC_MEMORIES = 16;
@@ -77,55 +78,21 @@ export function generateTier1Dialogue(
 }
 
 export function seedInitialNotableNpcs(worldSeed: number): NotableNpc[] {
-  const seed = normalizeSeed(worldSeed);
-  const [r1, v1] = nextUint32(seed ^ 0x1111);
-  const [r2, v2] = nextUint32(r1 ^ 0x2222);
-  const [, v3] = nextUint32(r2 ^ 0x3333);
-
-  return [
-    {
-      id: 'npc_rival_1',
-      name: `${FIRST_NAMES[v1 % FIRST_NAMES.length]} ${LAST_NAMES[(v1 >>> 4) % LAST_NAMES.length]}`,
-      role: 'rival',
-      faction: 'Cloudspire Sect',
-      trait: 'ambitious',
-      goal: 'Reach Foundation before the next sect trial',
-      powerTier: 0.5,
-      favor: 0,
-      grudge: 10,
-      memories: [],
-      mx: 128,
-      my: 126,
-    },
-    {
-      id: 'npc_mentor_1',
-      name: `${FIRST_NAMES[v2 % FIRST_NAMES.length]} ${LAST_NAMES[(v2 >>> 4) % LAST_NAMES.length]}`,
-      role: 'mentor',
-      faction: 'Twin-Bank Stronghold',
-      trait: 'stoic',
-      goal: 'Preserve orthodox meridian manuals',
-      powerTier: 2.5,
-      favor: 20,
-      grudge: 0,
-      memories: [],
-      mx: 129,
-      my: 129,
-    },
-    {
-      id: 'npc_alchemist_1',
-      name: `${FIRST_NAMES[v3 % FIRST_NAMES.length]} ${LAST_NAMES[(v3 >>> 4) % LAST_NAMES.length]}`,
-      role: 'alchemist',
-      faction: 'Axiom Citadel',
-      trait: 'curious',
-      goal: 'Catalog bloodline purification catalysts',
-      powerTier: 1.5,
-      favor: 5,
-      grudge: 0,
-      memories: [],
-      mx: 126,
-      my: 128,
-    },
-  ];
+  const history = getOrBuildWorldHistory(normalizeSeed(worldSeed));
+  return history.figures.slice(0, 3).map((fig) => ({
+    id: fig.id,
+    name: fig.name,
+    role: fig.role,
+    faction: fig.factionName,
+    trait: fig.trait,
+    goal: fig.goal,
+    powerTier: fig.powerTier,
+    favor: fig.role === 'mentor' ? 20 : fig.role === 'alchemist' ? 5 : 0,
+    grudge: fig.initialGrudge,
+    memories: [],
+    mx: fig.mx,
+    my: fig.my,
+  }));
 }
 
 export function recordNpcInteraction(

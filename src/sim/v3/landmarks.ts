@@ -1,5 +1,6 @@
 import { SurfaceId, TerrainId } from '../data/v2/surfaces';
 import { CHUNK_SIZE, cloneChunk, type WorldChunk } from '../world/chunk';
+import type { WorldHistory } from './historySim';
 import type { MacroAtlas, MacroSiteKind } from './macroAtlas';
 import { worldToMacroCell } from './planes';
 import { mapMacroBiomeToTacticalBiome } from './worldBridge';
@@ -122,7 +123,11 @@ export function stampSiteLandmark(chunk: WorldChunk, siteKind: MacroSiteKind): W
  * onto a tactical 32x32 chunk without mutating the input chunk.
  * Never overwrites the (0,0) origin 4x4 Sanctuary clearing.
  */
-export function projectMacroIntoChunk(chunk: WorldChunk, atlas: MacroAtlas): WorldChunk {
+export function projectMacroIntoChunk(
+  chunk: WorldChunk,
+  atlas: MacroAtlas,
+  history?: WorldHistory,
+): WorldChunk {
   const centerWx = chunk.cx * CHUNK_SIZE + 16;
   const centerWy = chunk.cy * CHUNK_SIZE + 16;
   const cell = worldToMacroCell(centerWx, centerWy);
@@ -143,6 +148,17 @@ export function projectMacroIntoChunk(chunk: WorldChunk, atlas: MacroAtlas): Wor
   const site = atlas.sites.find((s) => s.mx === cell.mx && s.my === cell.my);
   if (site && !(chunk.cx === 0 && chunk.cy === 0)) {
     next = stampSiteLandmark(next, site.kind);
+    const scar = history?.siteScars[site.id];
+    if (scar === 'besieged' || scar === 'ruined') {
+      // Deterministically breach outer courtyard walls and leave lingering war scars
+      for (let i = 11; i <= 21; i += scar === 'ruined' ? 2 : 4) {
+        setTile(next, i, 11, TerrainId.RuinFloor, 0, 0, SurfaceId.OilMiasma, 12);
+        setTile(next, 11, i, TerrainId.Dirt, 0);
+      }
+      if (scar === 'ruined') {
+        setTile(next, 16, 16, TerrainId.RuinFloor, 0, 20, SurfaceId.OilMiasma, 16);
+      }
+    }
   }
 
   // Guarantee Sanctuary clearing at world origin (0,0) stays untouched
