@@ -2,12 +2,15 @@ import { BIOMES_TABLE } from '../../sim/data/v2/biomes';
 import { SurfaceId, TerrainId } from '../../sim/data/v2/surfaces';
 import { getEntityAt } from '../../sim/entities/entityTable';
 import type { WorldState } from '../../sim/v2/state';
+import type { PlayerTurnAction } from '../../sim/v2/turn';
+import { getNotableNpcAtTile } from '../../sim/v3/npcs';
 import { CHUNK_SIZE, chunkKey, worldToChunk } from '../../sim/world/chunk';
 import type { TileCoord } from '../useWorldEngine';
 
 interface InspectorPaneProps {
   world: WorldState;
   selectedTile: TileCoord | null;
+  onAction?: (action: PlayerTurnAction) => void;
 }
 
 const TERRAIN_NAMES: Record<number, string> = {
@@ -33,12 +36,12 @@ const SURFACE_NAMES: Record<number, string> = {
   [SurfaceId.MistFog]: 'Dense Mist',
 };
 
-export function InspectorPane({ world, selectedTile }: InspectorPaneProps) {
+export function InspectorPane({ world, selectedTile, onAction }: InspectorPaneProps) {
   const player = world.entities.slots[0]!;
   const wx = selectedTile?.wx ?? player.wx;
   const wy = selectedTile?.wy ?? player.wy;
   const { cx, cy, lx, ly } = worldToChunk(wx, wy);
-  const chunk = world.chunks.get(chunkKey(cx, cy));
+  const chunk = world.chunks.get(chunkKey(cx, cy, world.currentPlane));
   const idx = ly * CHUNK_SIZE + lx;
 
   const terrainId = chunk?.terrain[idx] ?? TerrainId.Grass;
@@ -48,6 +51,7 @@ export function InspectorPane({ world, selectedTile }: InspectorPaneProps) {
   const qiDensity = chunk?.qiDensity[idx] ?? 0;
   const biomeName = chunk ? BIOMES_TABLE[chunk.biome]?.name ?? 'Wilds' : 'Uncharted';
   const entity = getEntityAt(world.entities, wx, wy);
+  const npc = world.currentPlane === 0 ? getNotableNpcAtTile(world.notableNpcs, wx, wy) : null;
 
   return (
     <aside className="rounded border border-ink-border bg-ink p-2.5 text-xs">
@@ -91,6 +95,34 @@ export function InspectorPane({ world, selectedTile }: InspectorPaneProps) {
             </span>
             <span className="text-parchment">{entity.intent.label}</span>
           </div>
+        </div>
+      )}
+
+      {npc && (
+        <div className="mt-2 rounded border border-purple-400/40 bg-obsidian px-2 py-1.5 text-[11px]">
+          <div className="flex items-center justify-between">
+            <span className="font-semibold text-purple-200">
+              {npc.name} <span className="font-normal text-parchment-muted">({npc.role})</span>
+            </span>
+            <span className="font-mono text-gold">T{npc.powerTier.toFixed(1)}</span>
+          </div>
+          <div className="mt-0.5 text-[10px] text-parchment-muted">
+            {npc.faction} · Favor {npc.favor} · Grudge {npc.grudge}
+          </div>
+          {onAction && (
+            <div className="mt-1.5 flex flex-wrap gap-1">
+              {(['greet', 'gift', 'trade', 'spar'] as const).map((kind) => (
+                <button
+                  key={kind}
+                  type="button"
+                  onClick={() => onAction({ type: 'INTERACT_NPC', npcId: npc.id, interactionKind: kind })}
+                  className="rounded border border-ink-border bg-ink px-1.5 py-0.5 capitalize text-parchment hover:border-gold"
+                >
+                  {kind}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </aside>

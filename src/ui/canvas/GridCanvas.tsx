@@ -7,6 +7,7 @@ import type { WorldState } from '../../sim/v2/state';
 import type { PlayerTurnAction } from '../../sim/v2/turn';
 import { CHUNK_SIZE, chunkKey, worldToChunk } from '../../sim/world/chunk';
 import { PLANE_DEFS } from '../../sim/v3/planes';
+import { getNotableNpcBoardCoord } from '../../sim/v3/npcs';
 import type { TileCoord } from '../useWorldEngine';
 
 interface GridCanvasProps {
@@ -525,6 +526,44 @@ export function GridCanvas({
             ctx.textBaseline = 'middle';
             ctx.fillText('!', centerX + 10, baseY - 22 + bob);
           }
+        }
+      }
+
+      // 2b. Render upfront-seeded Notable NPCs on Mortal plane (violet-gold cloak tokens)
+      if (curWorld.currentPlane === 0) {
+        for (let idx = 0; idx < curWorld.notableNpcs.length; idx++) {
+          const npc = curWorld.notableNpcs[idx]!;
+          const nc = getNotableNpcBoardCoord(npc, idx);
+          const col = nc.wx - originWx;
+          const row = nc.wy - originWy;
+          if (col < 0 || col >= VIEW_COLS || row < 0 || row >= VIEW_ROWS) continue;
+          const { cx, cy, lx, ly } = worldToChunk(nc.wx, nc.wy);
+          const chunk = curWorld.chunks.get(chunkKey(cx, cy, 0));
+          const vis = chunk?.visibility[ly * CHUNK_SIZE + lx] ?? 0;
+          if (vis < 2) continue;
+
+          const elev = chunk?.elevation[ly * CHUNK_SIZE + lx] ?? 0;
+          const lift = Math.max(-2, Math.min(3, elev)) * 2.5;
+          const centerX = col * TILE_PX + TILE_PX / 2;
+          const baseY = row * TILE_PX + TILE_PX - 6 - lift;
+
+          drawShadowEllipse(ctx, centerX, baseY + 1, 8, 0.42);
+          ctx.fillStyle = '#a855f7';
+          ctx.strokeStyle = '#f3d27a';
+          ctx.lineWidth = 1.25;
+          ctx.beginPath();
+          ctx.moveTo(centerX, baseY - 19);
+          ctx.lineTo(centerX + 8, baseY - 9);
+          ctx.lineTo(centerX, baseY - 1);
+          ctx.lineTo(centerX - 8, baseY - 9);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = '#e9d5ff';
+          ctx.font = 'bold 8px ui-sans-serif, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(npc.name.split(' ')[0] ?? npc.name, centerX, baseY + 8);
         }
       }
 

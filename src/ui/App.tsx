@@ -144,7 +144,7 @@ export function App() {
         </div>
 
         <div className="flex flex-col gap-2">
-          <InspectorPane world={world} selectedTile={selectedTile} />
+          <InspectorPane world={world} selectedTile={selectedTile} onAction={dispatchAction} />
           <Drawers
             world={world}
             onAction={dispatchAction}

@@ -215,3 +215,45 @@ export function tickNotableNpcsOffline(
 
   return { npcs: nextNpcs, rngState: rng, events };
 }
+
+const NEARBY_NPC_OFFSETS: readonly (readonly [number, number])[] = [
+  [2, 1],
+  [-2, 2],
+  [1, -2],
+  [-3, -1],
+  [3, -2],
+  [-1, 3],
+];
+
+/**
+ * Deterministically maps an upfront-seeded Notable NPC onto a visible tactical
+ * tile coordinate around the starting Sanctuary clearing.
+ */
+export function getNotableNpcBoardCoord(
+  npc: NotableNpc,
+  index: number,
+): { wx: number; wy: number } {
+  if (index >= 0 && index < NEARBY_NPC_OFFSETS.length) {
+    const [dx, dy] = NEARBY_NPC_OFFSETS[index]!;
+    return { wx: dx, wy: dy };
+  }
+  return {
+    wx: (npc.mx - 128) * 2,
+    wy: (npc.my - 128) * 2,
+  };
+}
+
+export function getNotableNpcAtTile(
+  npcs: readonly NotableNpc[],
+  wx: number,
+  wy: number,
+): NotableNpc | null {
+  for (let i = 0; i < npcs.length; i++) {
+    const npc = npcs[i]!;
+    const c = getNotableNpcBoardCoord(npc, i);
+    if (c.wx === wx && c.wy === wy) {
+      return npc;
+    }
+  }
+  return null;
+}
