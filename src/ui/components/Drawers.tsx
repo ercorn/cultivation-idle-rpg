@@ -138,6 +138,7 @@ export function Drawers({
                 <button
                   key={pid}
                   type="button"
+                  title={`${PLANE_DEFS[pid].name} (Rec. Tier ${PLANE_DEFS[pid].minRecommendedTier.toFixed(1)})`}
                   onClick={() => onAction({ type: 'SHIFT_PLANE', planeId: pid })}
                   className={`rounded border px-1.5 py-0.5 ${
                     world.currentPlane === pid
@@ -422,7 +423,7 @@ export function Drawers({
                     </div>
                   </div>
                   <div className="flex gap-1">
-                    {(['greet', 'gift', 'spar'] as const).map((kind) => (
+                    {(['greet', 'gift', 'trade', 'spar'] as const).map((kind) => (
                       <button
                         key={kind}
                         type="button"
@@ -509,6 +510,8 @@ export function Drawers({
           worldSeed={world.worldSeed}
           playerWx={world.entities.slots[0]?.wx ?? 0}
           playerWy={world.entities.slots[0]?.wy ?? 0}
+          activeArcs={world.activeArcs}
+          notableNpcs={world.notableNpcs}
           onClose={() => setShowWorldMap(false)}
         />
       )}

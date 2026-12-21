@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import type { ActiveArcInstance } from '../../sim/v3/arcs';
 import {
   MACRO_SIZE,
   MacroBiome,
   generateMacroAtlas,
   verifyLitmusTest,
 } from '../../sim/v3/macroAtlas';
+import type { NotableNpc } from '../../sim/v3/npcs';
 import { worldToMacroCell } from '../../sim/v3/planes';
 
 type MapLayer = 'biomes' | 'qi' | 'arcane' | 'eldritch' | 'astral';
@@ -13,6 +15,8 @@ interface WorldMapModalProps {
   worldSeed: number;
   playerWx: number;
   playerWy: number;
+  activeArcs?: readonly ActiveArcInstance[];
+  notableNpcs?: readonly NotableNpc[];
   onClose: () => void;
 }
 
@@ -33,10 +37,21 @@ export function WorldMapModal({
   worldSeed,
   playerWx,
   playerWy,
+  activeArcs = [],
+  notableNpcs = [],
   onClose,
 }: WorldMapModalProps) {
   const [layer, setLayer] = useState<MapLayer>('biomes');
+  const [selectedSiteId, setSelectedSiteId] = useState<string | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
 
   const atlas = useMemo(() => generateMacroAtlas(worldSeed), [worldSeed]);
   const litmus = useMemo(() => verifyLitmusTest(atlas), [atlas]);
@@ -90,8 +105,36 @@ export function WorldMapModal({
 
     // Site markers
     for (const site of atlas.sites) {
-      ctx.fillStyle = '#f3d27a';
-      ctx.fillRect(site.mx - 2, site.my - 2, 4, 4);
+      const isSelected = site.id === selectedSiteId;
+      ctx.fillStyle = isSelected ? '#ffffff' : '#f3d27a';
+      ctx.fillRect(site.mx - (isSelected ? 3 : 2), site.my - (isSelected ? 3 : 2), isSelected ? 6 : 4, isSelected ? 6 : 4);
+      if (isSelected) {
+        ctx.strokeStyle = '#f3d27a';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(site.mx, site.my, 7, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+
+    // Active World Arc markers (cyan diamonds)
+    for (const arc of activeArcs) {
+      ctx.fillStyle = '#22d3ee';
+      ctx.beginPath();
+      ctx.moveTo(arc.mx, arc.my - 4);
+      ctx.lineTo(arc.mx + 4, arc.my);
+      ctx.lineTo(arc.mx, arc.my + 4);
+      ctx.lineTo(arc.mx - 4, arc.my);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Notable NPC markers (violet circles)
+    for (const npc of notableNpcs) {
+      ctx.fillStyle = '#c084fc';
+      ctx.beginPath();
+      ctx.arc(npc.mx, npc.my, 3, 0, Math.PI * 2);
+      ctx.fill();
     }
 
     // Player marker
@@ -100,7 +143,7 @@ export function WorldMapModal({
     ctx.beginPath();
     ctx.arc(playerCell.mx, playerCell.my, 5, 0, Math.PI * 2);
     ctx.stroke();
-  }, [atlas, layer, playerCell]);
+  }, [activeArcs, atlas, layer, notableNpcs, playerCell, selectedSiteId]);
 
   const layers: { id: MapLayer; label: string }[] = [
     { id: 'biomes', label: 'Biomes' },
@@ -111,8 +154,14 @@ export function WorldMapModal({
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
-      <div className="flex w-full max-w-2xl flex-col gap-3 rounded border border-gold/50 bg-ink p-4 text-xs text-parchment">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+      onClick={onClose}
+    >
+      <div
+        className="flex w-full max-w-2xl flex-col gap-3 rounded border border-gold/50 bg-ink p-4 text-xs text-parchment"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="flex items-center justify-between">
           <div>
             <h2 className="text-sm font-semibold text-gold">
@@ -162,11 +211,19 @@ export function WorldMapModal({
             <div className="font-semibold text-gold">Major Sites ({atlas.sites.length})</div>
             <ul className="space-y-1 text-parchment-muted">
               {atlas.sites.map((s) => (
-                <li key={s.id} className="flex justify-between gap-2">
-                  <span className="text-parchment">{s.name}</span>
-                  <span className="font-mono">
-                    T{s.tier} ({s.mx},{s.my})
-                  </span>
+                <li key={s.id}>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedSiteId((prev) => (prev === s.id ? null : s.id))}
+                    className={`flex w-full justify-between gap-2 rounded px-1 py-0.5 text-left hover:bg-obsidian ${
+                      selectedSiteId === s.id ? 'bg-obsidian text-gold' : ''
+                    }`}
+                  >
+                    <span className={selectedSiteId === s.id ? 'text-gold' : 'text-parchment'}>{s.name}</span>
+                    <span className="font-mono">
+                      T{s.tier} ({s.mx},{s.my})
+                    </span>
+                  </button>
                 </li>
               ))}
             </ul>
